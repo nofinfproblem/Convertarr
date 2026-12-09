@@ -85,7 +85,15 @@ def streams(video_codec="h264", audios=(("aac", 2, "eng"),), subs=(),
 
 class Patch7Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # ignore_cleanup_errors is only a backstop for Windows
+        # handle lag; the real teardown contract is below —
+        # every spawned supervisor is stopped (tree-killed and
+        # waited on) BEFORE the temp tree is removed, because
+        # Windows refuses to delete a directory a live process
+        # holds (WinError 32). addCleanup(sup.stop) cannot do
+        # this job: unittest runs cleanups after tearDown.
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self._supervisors = []
         self.install = Path(self.tmp.name) / "EncodeAutomation"
         self.install.mkdir(parents=True)
         self.media = self.install / "media"
@@ -107,7 +115,21 @@ class Patch7Base(unittest.TestCase):
         self.reader = StateReader(self.config)
 
     def tearDown(self):
+        # Stop spawned encoders first: sup.stop() tree-kills and
+        # waits for exit, releasing the install dir so the temp
+        # cleanup below can remove it on Windows too.
+        for sup in self._supervisors:
+            try:
+                sup.stop()
+            except Exception:
+                pass
+        self._supervisors = []
         self.tmp.cleanup()
+
+    def make_supervisor(self, **kwargs):
+        sup = EncoderSupervisor(self.install, autostart=False, **kwargs)
+        self._supervisors.append(sup)
+        return sup
 
     def touch(self, name, size=1000, age_seconds=0):
         p = self.media / name
@@ -143,11 +165,9 @@ class Patch7Base(unittest.TestCase):
 
 class PauseMachineTest(Patch7Base):
     def test_pause_resume_never_restarts(self):
-        sup = EncoderSupervisor(
-            self.install, autostart=False,
+        sup = self.make_supervisor(
             command_override=[sys.executable, "-c",
                               "import time; time.sleep(30)"])
-        self.addCleanup(sup.stop)
         self.assertTrue(sup.start()["ok"])
         pid = sup.status()["pid"]
         self.assertTrue(pid)
@@ -174,11 +194,9 @@ class PauseMachineTest(Patch7Base):
         self.assertFalse(control["Paused"])
 
     def test_stop_clears_pause_and_pause_while_stopped(self):
-        sup = EncoderSupervisor(
-            self.install, autostart=False,
+        sup = self.make_supervisor(
             command_override=[sys.executable, "-c",
                               "import time; time.sleep(30)"])
-        self.addCleanup(sup.stop)
         sup.pause()  # stopped: records state, inhibits start
         self.assertTrue(sup.status()["paused"])
         self.assertFalse(sup.status()["running"])
@@ -346,7 +364,7 @@ class VideoEngineTest(Patch7Base):
             "NoAac.mp4": streams(audios=(("ac3", 6, "eng"),)),
             "Old.avi": streams(),
         })
-        fixes = {f["path"].split("/")[-1]: f["fix"]
+        fixes = {Path(f["path"]).name: f["fix"]
                  for f in result["findings"]}
         self.assertEqual(fixes.get("BadCodec.mp4"), "requeue")
         self.assertEqual(fixes.get("Foreign.mp4"), "requeue")
