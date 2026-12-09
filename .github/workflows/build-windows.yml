@@ -1,5 +1,5 @@
 # Draft: Windows release build for Convertarr.
-# Builds Convertarr.exe and the per-version update exe on a
+# Builds Convertarr.exe and the per-version Setup exe on a
 # Windows runner, runs both test suites first, and uploads the
 # artifacts. Signing (SignPath) and release publishing are added
 # once the SignPath project is approved — see CODE_SIGNING_POLICY.md.
@@ -69,7 +69,7 @@ jobs:
           TZ: America/Phoenix
         run: |
           $ErrorActionPreference = 'Continue'
-          pwsh -NoProfile -File ./tests/powershell/test-v10120.ps1 *> powershell-harness-output.txt
+          pwsh -NoProfile -File ./tests/powershell/test-v10121.ps1 *> powershell-harness-output.txt
           $rc = $LASTEXITCODE
           Get-Content powershell-harness-output.txt
           exit $rc
@@ -113,13 +113,21 @@ jobs:
             powershell-harness-output.txt
           if-no-files-found: ignore
 
+      # Bundled tools (10.12.1): pinned HandBrakeCLI + ffmpeg/
+      # ffprobe, downloaded from their official sources and
+      # SHA-256-verified (updater_app/tools-pinned.json is the
+      # single source of truth; a mismatch fails the build).
+      - name: Download bundled tools (pinned + SHA-256 verified)
+        shell: pwsh
+        run: ./v10/Get-BundledTools.ps1
+
       - name: Build Convertarr.exe
         working-directory: v10
         run: python -m PyInstaller convertarr.spec --noconfirm --clean
 
-      - name: Build update exe
+      - name: Build Setup exe
         shell: pwsh
-        run: ./v10/Build-UpdateExe.ps1
+        run: ./v10/Build-SetupExe.ps1
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -127,5 +135,5 @@ jobs:
           name: convertarr-windows
           path: |
             v10/dist/Convertarr.exe
-            v10/Convertarr-Update-*.exe
+            v10/Convertarr-Setup-*.exe
           if-no-files-found: error

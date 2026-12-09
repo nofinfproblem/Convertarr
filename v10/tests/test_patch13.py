@@ -353,11 +353,11 @@ class TransportStatics(unittest.TestCase):
             make_patches.apply_patches(old, payload["patches"]), new)
 
     def test_version(self):
-        self.assertEqual(templates.VERSION, "10.12.0")
+        self.assertEqual(templates.VERSION, "10.12.1")
         data = json.loads(
             (V10 / "updater_app" / "patches.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["from_version"], "10.11.0")
-        self.assertEqual(data["to_version"], "10.12.0")
+        self.assertEqual(data["from_version"], "10.12.0")
+        self.assertEqual(data["to_version"], "10.12.1")
         self.assertEqual(data["payload_state"], "complete")
 
 

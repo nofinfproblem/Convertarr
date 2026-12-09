@@ -581,7 +581,7 @@ class IconManifestTest(Patch7Base):
             self.assertIn('name="theme-color"', html)
 
     def test_version_and_cache_bust(self):
-        self.assertEqual(templates.VERSION, "10.12.0")
+        self.assertEqual(templates.VERSION, "10.12.1")
         html = templates.shell("T", "", active="dashboard",
                                status={"counts": {}, "pill": "Idle",
                                        "encoder": {}},

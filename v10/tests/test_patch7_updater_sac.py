@@ -25,9 +25,9 @@ sys.path.insert(0, str(V10 / "updater_app"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import updater as upmod  # noqa: E402
-from test_updater import FakeOps, FakeReg  # noqa: E402
+from test_updater import FakeOps, FakeReg, make_fake_tools  # noqa: E402
 
-MASTER_1030 = V10.parent / "Encode-Automation-v10.11.0.ps1"
+MASTER_1030 = V10.parent / "Encode-Automation-v10.12.0.ps1"
 
 
 def sac_error():
@@ -71,7 +71,7 @@ class SacUpdaterTest(unittest.TestCase):
         (self.install / "config.json").write_text(json.dumps(
             {"Settings": {"ModeMigration": "10.12.0"}}), encoding="utf-8")
         (self.install / "encode-automation.log").write_text(
-            "[2026-12-08 08:20:00] [INFO] Convertarr version: 10.12.0\n", encoding="utf-8")
+            "[2026-12-09 15:00:00] [INFO] Convertarr version: 10.12.1\n", encoding="utf-8")
         (self.v10 / "Convertarr.exe").write_bytes(b"OLD-EXE")
         (self.v10 / "convertarr_app" / "old.py").write_text("old", encoding="utf-8")
         self.payload = root / "payload"
@@ -108,8 +108,8 @@ class SacUpdaterTest(unittest.TestCase):
         code = upmod.run_update(self.install, self.payload, ops,
                                 self.reg, self.log)
         self.assertEqual(code, 0)
-        # Patched state kept: 10.10.0 encoder + new exe + new app.
-        self.assertIn('$ScriptVersion = "10.12.0"',
+        # Patched state kept: 10.12.1 encoder + new exe + new app.
+        self.assertIn('$ScriptVersion = "10.12.1"',
                       (self.install / "Encode-Automation.ps1").read_text(encoding="utf-8"))
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"NEW-EXE")
         self.assertTrue((self.v10 / "convertarr_app" / "new.py").exists())
@@ -124,7 +124,7 @@ class SacUpdaterTest(unittest.TestCase):
         # No rollback; backups pruned to exactly one.
         self.assertFalse(any("Rolling back" in line for line in self.logs))
         self.assertTrue(
-            (self.install / "Encode-Automation.ps1.bak-v10110").exists())
+            (self.install / "Encode-Automation.ps1.bak-v10120").exists())
         self.assertFalse(
             (self.install / "Encode-Automation.ps1.bak-v1010").exists())
         self.assertFalse((self.v10 / ".update-staging").exists())
@@ -136,7 +136,7 @@ class SacUpdaterTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(len(ops.shell_started), 1)
         self.assertEqual(ops.prompts, [])
-        self.assertIn('$ScriptVersion = "10.12.0"',
+        self.assertIn('$ScriptVersion = "10.12.1"',
                       (self.install / "Encode-Automation.ps1").read_text(encoding="utf-8"))
 
     def test_sac_verify_failure_after_manual_rolls_back(self):
@@ -144,7 +144,7 @@ class SacUpdaterTest(unittest.TestCase):
         code = upmod.run_update(self.install, self.payload, ops,
                                 self.reg, self.log)
         self.assertEqual(code, 1)
-        # Rolled back to 10.3.0 + old exe, cause named as 4551.
+        # Rolled back to 10.12.0 + old exe, cause named as 4551.
         self.assertEqual((self.install / "Encode-Automation.ps1").read_text(encoding="utf-8"),
                          self.script_text)
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"OLD-EXE")
@@ -181,24 +181,25 @@ class SacUpdaterTest(unittest.TestCase):
         patched = upmod.apply_patches(text, data["patches"])
         (self.payload / "Encode-Automation.ps1").write_text(
             patched, encoding="utf-8")
+        make_fake_tools(self.payload)
         fresh = Path(self.tmp.name) / "FreshHome"
         ops = SacOps(shell_blocked=True, http_sequence=(200,))
         code = upmod.run_update(fresh, self.payload, ops, self.reg,
                                 self.log, first_install=True)
         self.assertEqual(code, 0)
         self.assertEqual(len(ops.prompts), 1)
-        self.assertIn('$ScriptVersion = "10.12.0"',
+        self.assertIn('$ScriptVersion = "10.12.1"',
                       (fresh / "Encode-Automation.ps1").read_text(encoding="utf-8"))
 
 
 class FallbackSacMirrorTest(unittest.TestCase):
     def test_ps_fallback_mirrors_sac_handling(self):
-        text = (V10.parent / "Update-to-v10.12.0.ps1").read_text(
+        text = (V10.parent / "Update-to-v10.12.1.ps1").read_text(
             encoding="utf-8")
         for needle in ("4551", "Smart App Control blocked the "
                        "automatic restart",
                        "Double-click Convertarr.exe (or the Start "
-                       "Menu shortcut) to start Convertarr 10.12.0, "
+                       "Menu shortcut) to start Convertarr 10.12.1, "
                        "then press Enter here",
                        "Wait-ConvertarrLogin", "127.0.0.1:6969/login",
                        "startup verification failed after the "

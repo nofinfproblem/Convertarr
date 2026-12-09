@@ -383,7 +383,7 @@ class StallActions(Patch8Base):
 
 class VersionTest(unittest.TestCase):
     def test_version_1090(self):
-        self.assertEqual(templates.VERSION, "10.12.0")
+        self.assertEqual(templates.VERSION, "10.12.1")
         master = (V10.parent / "Encode-Automation-v10.10.0.ps1").read_text(
             encoding="utf-8-sig")
         self.assertIn('$ScriptVersion = "10.10.0"', master)

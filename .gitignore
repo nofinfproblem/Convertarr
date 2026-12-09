@@ -24,6 +24,12 @@ temp/
 *.bak-v*
 Convertarr.exe
 Convertarr-Update-*.exe
+Convertarr-Setup-*.exe
+
+# Bundled-tools staging (downloaded at build time by
+# Get-BundledTools.ps1; pins live in updater_app/tools-pinned.json)
+v10/updater_app/tools-src/
+v10/updater_app/payload/
 
 # OS / editor noise
 .DS_Store

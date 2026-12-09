@@ -159,7 +159,7 @@ class FirstRunResetPatch10(Patch8Base):
         self.assertNotIn("First-Run Setup", self.shell_nav(app2))
 
     def test_version(self):
-        self.assertEqual(templates.VERSION, "10.12.0")
+        self.assertEqual(templates.VERSION, "10.12.1")
 
 
 if __name__ == "__main__":

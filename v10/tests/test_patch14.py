@@ -329,9 +329,9 @@ class Patch14Statics(unittest.TestCase):
 
     def test_updater_versions(self):
         updater = (V10 / "updater_app" / "updater.py").read_text(encoding="utf-8")
-        self.assertIn('TO_VERSION = "10.12.0"', updater)
-        self.assertIn('FROM_VERSION = "10.11.0"', updater)
-        self.assertIn("bak-v10110", updater)
+        self.assertIn('TO_VERSION = "10.12.1"', updater)
+        self.assertIn('FROM_VERSION = "10.12.0"', updater)
+        self.assertIn("bak-v10120", updater)
         self.assertIn("_clear_staging(staging)", updater)
 
 

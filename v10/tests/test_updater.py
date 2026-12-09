@@ -1,9 +1,10 @@
-"""Patch 6 installer tests: Convertarr-Update-10.12.0 core, Windows
+"""Patch 6 installer tests: Convertarr-Setup-10.12.1 core, Windows
 Programs-and-Features registration, and the uninstaller — all with
 stubbed process/HTTP/registry operations.
 
 Run: TZ=America/Phoenix python3 -m unittest discover -s tests
 """
+import hashlib
 import json
 import shutil
 import subprocess
@@ -19,8 +20,31 @@ import registry as regmod  # noqa: E402
 import uninstall as unmod  # noqa: E402
 import updater as upmod  # noqa: E402
 
-MASTER_1030 = V10.parent / "Encode-Automation-v10.11.0.ps1"
+MASTER_1030 = V10.parent / "Encode-Automation-v10.12.0.ps1"
 PWSH = Path.home() / "workspace" / "tools" / "powershell" / "pwsh"
+
+
+def make_fake_tools(payload: Path, versions=None, contents=None):
+    """Stage a complete fake bundled-tools payload (10.12.1):
+    the three tool exes with real SHA-256s in tools-manifest.json
+    plus a license file, mirroring Get-BundledTools.ps1 output."""
+    versions = versions or {}
+    contents = contents or {}
+    tools_dir = payload / "tools"
+    (tools_dir / "licenses").mkdir(parents=True, exist_ok=True)
+    manifest = {}
+    for name in upmod.TOOL_FILES:
+        data = contents.get(name, f"FAKE-{name}".encode())
+        (tools_dir / name).write_bytes(data)
+        manifest[name] = {
+            "version": versions.get(name, "1.0-fake"),
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+    (tools_dir / "licenses" / "THIRD-PARTY-NOTICES.txt").write_text(
+        "fake notices", encoding="utf-8")
+    (tools_dir / "tools-manifest.json").write_text(
+        json.dumps({"tools": manifest}), encoding="utf-8")
+    return manifest
 
 
 class FakeOps(upmod.Ops):
@@ -108,7 +132,7 @@ class UpdaterTest(unittest.TestCase):
             {"Settings": {"ModeMigration": "10.12.0"}}), encoding="utf-8")
         (self.install / "state.json").write_text("{}", encoding="utf-8")
         (self.install / "encode-automation.log").write_text(
-            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.12.0\n", encoding="utf-8")
+            "[2026-12-09 15:00:00] [INFO] Convertarr version: 10.12.1\n", encoding="utf-8")
         (self.install / "tools" / "HandBrakeCLI.exe").write_bytes(b"hb")
         (self.v10 / "Convertarr.exe").write_bytes(b"OLD-EXE")
         (self.v10 / "convertarr_app" / "old.py").write_text("old", encoding="utf-8")
@@ -144,16 +168,16 @@ class UpdaterTest(unittest.TestCase):
     # -- detection + patching -------------------------------------------------
     def test_detect_version(self):
         self.assertEqual(upmod.detect_encoder_version(self.script_text),
-                         "10.11.0")
+                         "10.12.0")
         info = upmod.detect_installed(self.install)
-        self.assertEqual(info["encoder_version"], "10.11.0")
+        self.assertEqual(info["encoder_version"], "10.12.0")
         self.assertEqual(info["mode_stamp"], "10.12.0")
         self.assertTrue(info["exe_exists"])
 
     def test_apply_patches(self):
         patches = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))["patches"]
         out = upmod.apply_patches(self.script_text, patches)
-        self.assertIn('$ScriptVersion = "10.12.0"', out)
+        self.assertIn('$ScriptVersion = "10.12.1"', out)
         with self.assertRaises(upmod.PatchError):
             upmod.apply_patches("nothing here", patches)
         dup = [{"name": "x", "old": "a", "new": "b"}]
@@ -181,10 +205,10 @@ class UpdaterTest(unittest.TestCase):
         code = upmod.run_update(self.install, self.payload, ops, self.reg, self.log)
         self.assertEqual(code, 0)
         script = (self.install / "Encode-Automation.ps1").read_text(encoding="utf-8")
-        self.assertIn('$ScriptVersion = "10.12.0"', script)
-        backup = self.install / "Encode-Automation.ps1.bak-v10110"
+        self.assertIn('$ScriptVersion = "10.12.1"', script)
+        backup = self.install / "Encode-Automation.ps1.bak-v10120"
         self.assertTrue(backup.exists())
-        self.assertIn('$ScriptVersion = "10.11.0"', backup.read_text(encoding="utf-8"))
+        self.assertIn('$ScriptVersion = "10.12.0"', backup.read_text(encoding="utf-8"))
         self.assertFalse((self.install / "Encode-Automation.ps1.bak-v1010").exists(),
                          "cleanup keeps exactly one rollback backup")
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"NEW-EXE")
@@ -196,7 +220,7 @@ class UpdaterTest(unittest.TestCase):
         self.assertEqual(len(ops.started), 1)
         reg = regmod.read_registration(self.reg)
         self.assertEqual(reg["DisplayName"], "Convertarr")
-        self.assertEqual(reg["DisplayVersion"], "10.12.0")
+        self.assertEqual(reg["DisplayVersion"], "10.12.1")
         self.assertEqual(reg["Publisher"], "Convertarr")
         self.assertEqual(reg["InstallLocation"], str(self.install))
         self.assertIn("Convertarr-Uninstall.exe", reg["UninstallString"])
@@ -230,7 +254,7 @@ class UpdaterTest(unittest.TestCase):
         code = upmod.run_update(self.install, self.payload, ops, self.reg, self.log)
         self.assertEqual(code, 0)
         self.assertEqual(ops.calls, [], "no stop/patch when already current")
-        self.assertEqual(regmod.read_registration(self.reg)["DisplayVersion"], "10.12.0")
+        self.assertEqual(regmod.read_registration(self.reg)["DisplayVersion"], "10.12.1")
 
     def test_wrong_version_aborts_clean(self):
         (self.install / "Encode-Automation.ps1").write_text(
@@ -238,7 +262,7 @@ class UpdaterTest(unittest.TestCase):
         ops = FakeOps()
         code = upmod.run_update(self.install, self.payload, ops, self.reg, self.log)
         self.assertEqual(code, 2)
-        self.assertFalse((self.install / "Encode-Automation.ps1.bak-v10110").exists())
+        self.assertFalse((self.install / "Encode-Automation.ps1.bak-v10120").exists())
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"OLD-EXE")
 
     # -- registry ---------------------------------------------------------------
@@ -306,19 +330,25 @@ class UpdaterTest(unittest.TestCase):
 
     # -- build script ---------------------------------------------------------------
     def test_build_script(self):
-        text = (V10 / "Build-UpdateExe.ps1").read_text(encoding="utf-8")
-        for needle in ("Convertarr-Update-10.12.0", "Convertarr-Uninstall",
+        text = (V10 / "Build-SetupExe.ps1").read_text(encoding="utf-8")
+        for needle in ("Convertarr-Setup-10.12.1", "Convertarr-Uninstall",
                        "payload", "patches.json", "PyInstaller",
-                       "Smart App Control"):
+                       "Smart App Control", "Get-BundledTools",
+                       "tools-manifest.json", "HandBrakeCLI.exe"):
             self.assertIn(needle, text)
+        # The pre-rename script name forwards to the real build.
+        fwd = (V10 / "Build-UpdateExe.ps1").read_text(encoding="utf-8")
+        self.assertIn("Build-SetupExe.ps1", fwd)
         if PWSH.exists():
-            proc = subprocess.run(
-                [str(PWSH), "-NoProfile", "-Command",
-                 "$e=$null; [void][System.Management.Automation.Language.Parser]"
-                 f"::ParseFile('{(V10 / 'Build-UpdateExe.ps1')}', [ref]$null, [ref]$e); "
-                 "if ($e -and $e.Count -gt 0) { exit 1 }"],
-                capture_output=True, text=True, timeout=60)
-            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            for script in ("Build-SetupExe.ps1", "Build-UpdateExe.ps1",
+                           "Get-BundledTools.ps1"):
+                proc = subprocess.run(
+                    [str(PWSH), "-NoProfile", "-Command",
+                     "$e=$null; [void][System.Management.Automation.Language.Parser]"
+                     f"::ParseFile('{(V10 / script)}', [ref]$null, [ref]$e); "
+                     "if ($e -and $e.Count -gt 0) { exit 1 }"],
+                    capture_output=True, text=True, timeout=60)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 
 if __name__ == "__main__":

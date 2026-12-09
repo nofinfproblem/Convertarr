@@ -270,8 +270,7 @@ class ComplianceRunner:
     def _probe(self, path: Path) -> dict | None:
         if self._probe_fn is not None:
             return self._probe_fn(path)
-        settings = self.config.settings()
-        return probe_with_ffprobe(str(settings.get("FFprobe") or "ffprobe"), path)
+        return probe_with_ffprobe(self.config.resolve_tool("FFprobe"), path)
 
     def _watch_folders(self) -> list[Path]:
         settings = self.config.settings()

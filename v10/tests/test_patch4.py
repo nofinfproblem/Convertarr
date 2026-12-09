@@ -360,7 +360,7 @@ class Patch4Test(unittest.TestCase):
     def test_11_version_and_labels(self):
         status, dash, _, _, _ = self.req("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn("Version 10.12.0", dash)
+        self.assertIn("Version 10.12.1", dash)
         self.assertNotIn("10.0.0-phase1", dash)
         self.assertIn("/static/app.css?v=20261209a", dash)
         self.assertIn("/static/app.js?v=20261209a", dash)

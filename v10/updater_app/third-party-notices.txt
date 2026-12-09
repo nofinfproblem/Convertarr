@@ -1,0 +1,24 @@
+THIRD-PARTY NOTICES — tools bundled with Convertarr
+====================================================
+
+Convertarr (GPL-3.0) bundles the following third-party programs
+so a fresh install works with no separate downloads. Each tool
+remains under its own license; the full license texts are in
+this licenses folder beside this file. Convertarr invokes these
+programs as separate processes (it does not link them).
+
+HandBrakeCLI 1.11.2
+  Copyright (c) the HandBrake Team.
+  Licensed under the GNU General Public License, version 2
+  (see HandBrake-COPYING.txt and HandBrake-LICENSE.txt).
+  Source: https://handbrake.fr/ — https://github.com/HandBrake/HandBrake
+
+ffmpeg / ffprobe 9.1 (gyan.dev essentials build)
+  Copyright (c) the FFmpeg developers.
+  This build is licensed under the GNU General Public License,
+  version 3 (see ffmpeg-LICENSE.txt for the build's license).
+  Source: https://ffmpeg.org/ — build: https://www.gyan.dev/ffmpeg/builds/
+
+Convertarr itself is free software under the GNU General Public
+License, version 3 (see the LICENSE file in the Convertarr
+repository: https://github.com/nofinfproblem/Convertarr).

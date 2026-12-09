@@ -86,8 +86,8 @@ class PackagingTest(unittest.TestCase):
             exec(compile(text, "version.txt", "eval"), ns)  # noqa: S102 - our own file
         self.assertEqual(strings.get("ProductName"), "Convertarr")
         self.assertEqual(strings.get("CompanyName"), "Convertarr")
-        self.assertEqual(strings.get("FileVersion"), "10.12.0.0")
-        self.assertEqual(strings.get("ProductVersion"), "10.12.0.0")
+        self.assertEqual(strings.get("FileVersion"), "10.12.1.0")
+        self.assertEqual(strings.get("ProductVersion"), "10.12.1.0")
         self.assertEqual(strings.get("OriginalFilename"), "Convertarr.exe")
 
     def test_icon_is_multi_size_ico(self):

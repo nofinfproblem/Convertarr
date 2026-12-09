@@ -1,4 +1,4 @@
-"""Convertarr update EXE core (Convertarr-Update-10.12.0).
+"""Convertarr Setup EXE core (Convertarr-Setup-10.12.1).
 
 What the user double-clicks when an update is available — from
 anywhere: Downloads, the desktop, a USB stick. One run:
@@ -11,12 +11,18 @@ anywhere: Downloads, the desktop, a USB stick. One run:
   2. Stop the Convertarr app + encoder process tree cleanly
      (a mid-encode stop is safe: the file restarts next batch).
   3. Apply the encoder patch-in-place (same anchors as
-     Update-to-v10.12.0.ps1, PowerShell PARSE check, exactly one
-     rollback backup .bak-v10110).
+     Update-to-v10.12.1.ps1, PowerShell PARSE check, exactly one
+     rollback backup .bak-v10120).
   4. Swap the app source files from the payload.
   5. Place the prebuilt Convertarr.exe + Convertarr-Uninstall.exe
-     from the payload (built by Build-UpdateExe.ps1 — the real
+     from the payload (built by Build-SetupExe.ps1 — the real
      update UX: no build step on the user's machine at update time).
+  5b. Place the bundled tools (HandBrakeCLI, ffmpeg, ffprobe +
+     license texts) into <install>\tools (10.12.1, the one-exe
+     release). Rule: a missing tool is placed; a tool Convertarr
+     placed earlier (marker file + hash match) is refreshed when
+     the bundled version differs; a user-supplied or modified
+     tool is left alone.
   6. Refresh the Programs-and-Features registration (DisplayVersion).
   7. Restart the app and verify startup (HTTP 200 on
      http://127.0.0.1:6969/login; the "Convertarr version: 10.12.0"
@@ -38,6 +44,7 @@ tests/test_patch6_updater.py).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -53,12 +60,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from registry import load_winreg, read_install_location, write_registration  # noqa: E402
 
-TO_VERSION = "10.12.0"
-FROM_VERSION = "10.11.0"
-ENCODER_BACKUP_NAME = "Encode-Automation.ps1.bak-v10110"
+TO_VERSION = "10.12.1"
+FROM_VERSION = "10.12.0"
+ENCODER_BACKUP_NAME = "Encode-Automation.ps1.bak-v10120"
 EXE_BACKUP_NAME = "Convertarr.exe.bak-prev"
 VERIFY_URL = "http://127.0.0.1:6969/login"
 PAYLOAD_ENCODER_NAME = "Encode-Automation.ps1"
+
+# Bundled tools (10.12.1): the Setup exe carries HandBrakeCLI,
+# ffmpeg and ffprobe in payload/tools so one exe delivers
+# everything - no separate tool hunt before the first encode.
+# tools-manifest.json (written by Build-SetupExe.ps1) records
+# each tool's version + SHA-256. Placement rule:
+#   * missing tool            -> placed from the payload
+#   * Convertarr-placed tool  -> refreshed when the bundled
+#     (marker entry + hash match)   version differs
+#   * user-supplied/modified  -> left alone (no marker entry,
+#     tool                            or hash differs)
+# The marker (.convertarr-tools.json in <install>/tools) is
+# written only for tools Convertarr itself placed, so a user's
+# own tools are never overwritten by an update.
+TOOLS_DIRNAME = "tools"
+TOOL_FILES = ("HandBrakeCLI.exe", "ffmpeg.exe", "ffprobe.exe")
+TOOLS_MANIFEST_NAME = "tools-manifest.json"
+TOOLS_MARKER_NAME = ".convertarr-tools.json"
+TOOLS_LICENSES_DIRNAME = "licenses"
 
 # Locate-from-anywhere (Patch 6): the update exe is expected to be
 # run from Downloads or wherever the user saved it, so the install
@@ -181,7 +207,7 @@ SAC_WINERROR = 4551
 SAC_MANUAL_LAUNCH_TEXT = (
     "Smart App Control blocked the automatic restart. "
     "Double-click Convertarr.exe (or the Start Menu shortcut) "
-    "to start Convertarr 10.12.0, then press Enter here"
+    "to start Convertarr 10.12.1, then press Enter here"
 )
 
 
@@ -386,6 +412,164 @@ def prune_backups(install_dir: Path, keep_name: str) -> list[str]:
     return removed
 
 
+# -- bundled tools -----------------------------------------------------------------
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_tools_manifest(payload_dir: Path) -> dict | None:
+    """Bundled-tools manifest from the payload, or None when the
+    payload carries no tools (a build defect - Build-SetupExe.ps1
+    refuses to build that way; the runtime still copes)."""
+    manifest_file = payload_dir / TOOLS_DIRNAME / TOOLS_MANIFEST_NAME
+    if not manifest_file.exists():
+        return None
+    try:
+        data = json.loads(manifest_file.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    tools = data.get("tools") if isinstance(data, dict) else None
+    return tools if isinstance(tools, dict) else None
+
+
+def payload_tools_complete(payload_dir: Path) -> bool:
+    """True when the payload carries every bundled tool + manifest."""
+    if load_tools_manifest(payload_dir) is None:
+        return False
+    tools_dir = payload_dir / TOOLS_DIRNAME
+    return all((tools_dir / name).exists() for name in TOOL_FILES)
+
+
+def _read_tools_marker(tools_dir: Path) -> dict:
+    marker_file = tools_dir / TOOLS_MARKER_NAME
+    if not marker_file.exists():
+        return {}
+    try:
+        data = json.loads(marker_file.read_text(encoding="utf-8"))
+        tools = data.get("tools") if isinstance(data, dict) else None
+        return tools if isinstance(tools, dict) else {}
+    except Exception:
+        return {}
+
+
+def place_tools(install_dir: Path, payload_dir: Path, staging: Path,
+                log=print, refresh: bool = True) -> dict:
+    """Place/refresh the bundled tools per the marker rule.
+
+    Records every change under staging (tools-backup/ +
+    tools-record.json) so _rollback can restore the exact prior
+    state. refresh=False places only missing tools (the
+    already-current repair path, where the app is left running).
+    Raises PatchError when a copy or its hash verification fails.
+    """
+    manifest = load_tools_manifest(payload_dir)
+    record = {"placed": [], "refreshed": [], "left_alone": [],
+              "marker_existed": False}
+    if manifest is None:
+        log("  WARNING: payload carries no bundled tools; "
+            "tool placement skipped")
+        return record
+    src_dir = payload_dir / TOOLS_DIRNAME
+    tools_dir = install_dir / TOOLS_DIRNAME
+    tools_dir.mkdir(parents=True, exist_ok=True)
+    backup_dir = staging / "tools-backup"
+    marker = _read_tools_marker(tools_dir)
+    record["marker_existed"] = (tools_dir / TOOLS_MARKER_NAME).exists()
+    new_marker = {}
+    for name in TOOL_FILES:
+        info = manifest.get(name) or {}
+        bundled_version = str(info.get("version") or "")
+        bundled_sha = str(info.get("sha256") or "")
+        src = src_dir / name
+        dest = tools_dir / name
+        if not src.exists():
+            log(f"  WARNING: bundled {name} missing from payload; skipped")
+            continue
+        if not dest.exists():
+            shutil.copy2(src, dest)
+            if bundled_sha and _sha256_file(dest) != bundled_sha:
+                raise PatchError(f"bundled {name} failed hash verification after copy")
+            record["placed"].append(name)
+            new_marker[name] = {"version": bundled_version, "sha256": bundled_sha}
+            log(f"  tools: placed {name} {bundled_version}".rstrip())
+            continue
+        placed_entry = marker.get(name)
+        convertarr_placed = (
+            isinstance(placed_entry, dict)
+            and str(placed_entry.get("sha256") or "") == _sha256_file(dest))
+        if not convertarr_placed:
+            record["left_alone"].append(name)
+            log(f"  tools: leaving your {name} in place (not placed by Convertarr)")
+            continue
+        if str(placed_entry.get("version") or "") == bundled_version or not refresh:
+            new_marker[name] = {"version": bundled_version,
+                                "sha256": str(placed_entry.get("sha256") or "")}
+            log(f"  tools: {name} {bundled_version} already current".rstrip())
+            continue
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dest, backup_dir / name)
+        shutil.copy2(src, dest)
+        if bundled_sha and _sha256_file(dest) != bundled_sha:
+            raise PatchError(f"bundled {name} failed hash verification after copy")
+        record["refreshed"].append(name)
+        new_marker[name] = {"version": bundled_version, "sha256": bundled_sha}
+        log(f"  tools: refreshed {name} to {bundled_version}".rstrip())
+    # License texts ride with the tools and always refresh.
+    src_licenses = src_dir / TOOLS_LICENSES_DIRNAME
+    if src_licenses.is_dir():
+        dest_licenses = tools_dir / TOOLS_LICENSES_DIRNAME
+        dest_licenses.mkdir(parents=True, exist_ok=True)
+        for lic in sorted(src_licenses.iterdir()):
+            if lic.is_file():
+                shutil.copy2(lic, dest_licenses / lic.name)
+    if record["marker_existed"]:
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(tools_dir / TOOLS_MARKER_NAME,
+                     backup_dir / TOOLS_MARKER_NAME)
+    (tools_dir / TOOLS_MARKER_NAME).write_text(
+        json.dumps({"placed_by": f"Convertarr {TO_VERSION}",
+                    "tools": new_marker}, indent=2) + "\n",
+        encoding="utf-8")
+    staging.mkdir(parents=True, exist_ok=True)
+    (staging / "tools-record.json").write_text(
+        json.dumps(record), encoding="utf-8")
+    return record
+
+
+def restore_tools(install_dir: Path, staging: Path, log=print) -> None:
+    """Undo place_tools: refreshed tools come back from backup,
+    newly placed tools are removed, the prior marker (or its
+    absence) is restored."""
+    record_file = staging / "tools-record.json"
+    if not record_file.exists():
+        return
+    try:
+        record = json.loads(record_file.read_text(encoding="utf-8"))
+    except Exception:
+        return
+    tools_dir = install_dir / TOOLS_DIRNAME
+    backup_dir = staging / "tools-backup"
+    for name in record.get("refreshed", []):
+        saved = backup_dir / name
+        if saved.exists():
+            shutil.copy2(saved, tools_dir / name)
+            log(f"  rollback: restored {name}")
+    for name in record.get("placed", []):
+        (tools_dir / name).unlink(missing_ok=True)
+        log(f"  rollback: removed placed {name}")
+    marker_file = tools_dir / TOOLS_MARKER_NAME
+    saved_marker = backup_dir / TOOLS_MARKER_NAME
+    if record.get("marker_existed") and saved_marker.exists():
+        shutil.copy2(saved_marker, marker_file)
+    elif not record.get("marker_existed"):
+        marker_file.unlink(missing_ok=True)
+
+
 # -- verification ------------------------------------------------------------------
 
 def verify_startup(ops: Ops, install_dir: Path, log=print,
@@ -467,7 +651,7 @@ def _load_patches(payload_dir: Path, log) -> list[dict] | None:
             f"(payload_state={data.get('payload_state')!r}). Nothing changed.")
         log("  Regenerate it from the encoder masters: "
             "python updater_app/make_patches.py "
-            "Encode-Automation-v10.11.0.ps1 Encode-Automation-v10.12.0.ps1")
+            "Encode-Automation-v10.12.0.ps1 Encode-Automation-v10.12.1.ps1")
         return None
     return data["patches"]
 
@@ -481,7 +665,7 @@ def run_update(install_dir: Path, payload_dir: Path, ops: Ops | None = None,
     uninstall_exe = v10_dir / "Convertarr-Uninstall.exe"
     staging = v10_dir / ".update-staging"
 
-    log(f"Convertarr update to {TO_VERSION}")
+    log(f"Convertarr Setup {TO_VERSION} (install / update)")
     if first_install:
         return _fresh_install(install_dir, payload_dir, ops, reg, log)
     info = detect_installed(install_dir)
@@ -490,7 +674,16 @@ def run_update(install_dir: Path, payload_dir: Path, ops: Ops | None = None,
         log(f"  ERROR: no Convertarr install found at {install_dir}")
         return 2
     if info["encoder_version"] == TO_VERSION and info["exe_exists"]:
-        log(f"  already at {TO_VERSION} — refreshing registration only")
+        log(f"  already at {TO_VERSION} — refreshing registration "
+            "and placing any missing bundled tools")
+        try:
+            _clear_staging(staging)
+            place_tools(install_dir, payload_dir, staging, log,
+                        refresh=False)
+        except Exception as exc:  # noqa: BLE001 - repair must not break a working install
+            log(f"  WARNING: tool repair skipped ({exc})")
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
         _register(reg, install_dir, uninstall_exe, exe, log)
         return 0
     if info["encoder_version"] != FROM_VERSION:
@@ -533,6 +726,8 @@ def run_update(install_dir: Path, payload_dir: Path, ops: Ops | None = None,
         shutil.copy2(payload_dir / "Convertarr-Uninstall.exe", uninstall_exe)
         log("  app files + Convertarr.exe updated")
 
+        place_tools(install_dir, payload_dir, staging, log)
+
         _register(reg, install_dir, uninstall_exe, exe, log)
 
         log("Restarting Convertarr...")
@@ -572,11 +767,17 @@ def _fresh_install(install_dir: Path, payload_dir: Path, ops: Ops,
     if not payload_encoder.exists():
         log(f"  ERROR: payload carries no {PAYLOAD_ENCODER_NAME}; "
             "a first install needs the full encoder script. "
-            "Rebuild the update exe with the 10.12.0 encoder master "
-            "in the payload (Build-UpdateExe.ps1). Nothing installed.")
+            "Rebuild the Setup exe with the 10.12.1 encoder master "
+            "in the payload (Build-SetupExe.ps1). Nothing installed.")
         return 2
     patches = _load_patches(payload_dir, log)
     if patches is None:
+        return 2
+    if not payload_tools_complete(payload_dir):
+        log("  ERROR: payload carries no complete bundled tools "
+            "(HandBrakeCLI/ffmpeg/ffprobe). A first install needs "
+            "them - one exe delivers all. Rebuild the Setup exe "
+            "(Build-SetupExe.ps1). Nothing installed.")
         return 2
     try:
         install_dir.mkdir(parents=True, exist_ok=True)
@@ -596,6 +797,7 @@ def _fresh_install(install_dir: Path, payload_dir: Path, ops: Ops,
         shutil.copy2(payload_dir / "Convertarr.exe", exe)
         shutil.copy2(payload_dir / "Convertarr-Uninstall.exe", uninstall_exe)
         log("  app files + Convertarr.exe installed")
+        place_tools(install_dir, payload_dir, staging, log)
         _register(reg, install_dir, uninstall_exe, exe, log)
         log("Starting Convertarr...")
         start_and_verify(ops, exe, install_dir, log)
@@ -634,6 +836,7 @@ def _rollback(install_dir, v10_dir, staging, encoder_backup, exe_backup,
         if exe_backup.exists():
             shutil.copy2(exe_backup, v10_dir / "Convertarr.exe")
         restore_app_files(v10_dir, staging)
+        restore_tools(install_dir, staging, log)
         exe = v10_dir / "Convertarr.exe"
         if exe.exists():
             try:

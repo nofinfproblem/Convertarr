@@ -232,9 +232,9 @@ class Patch15Statics(unittest.TestCase):
     def test_version_stamps(self):
         self.assertIn('$ScriptVersion = "10.12.0"', self.master)
         self.assertIn('"10.11.0", "10.12.0"))', self.master)
-        self.assertEqual(templates.VERSION, "10.12.0")
+        self.assertEqual(templates.VERSION, "10.12.1")
         version_txt = (V10 / "version.txt").read_text(encoding="utf-8")
-        self.assertIn("10.12.0.0", version_txt)
+        self.assertIn("10.12.1.0", version_txt)
 
     def test_code_error_machinery(self):
         for needle in ("function Send-CodeErrorEmail",
@@ -290,26 +290,31 @@ class Patch15Statics(unittest.TestCase):
             self.assertIn(needle, self.master)
 
     def test_patches_reproduce_master(self):
+        # The shipped payload is the CURRENT chain (10.12.0 ->
+        # 10.12.1); the 10.11.0 -> 10.12.0 chain this file was
+        # written for is proven by the historical masters above.
         data = json.loads(
             (V10 / "updater_app/patches.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["from_version"], "10.11.0")
-        self.assertEqual(data["to_version"], "10.12.0")
-        text = self.prev
+        self.assertEqual(data["from_version"], "10.12.0")
+        self.assertEqual(data["to_version"], "10.12.1")
+        text = self.master
         for patch in data["patches"]:
             self.assertEqual(text.count(patch["old"]), 1, patch["name"])
             text = text.replace(patch["old"], patch["new"])
-        self.assertEqual(text, self.master)
+        current = (FILES / "Encode-Automation-v10.12.1.ps1").read_text(
+            encoding="utf-8-sig")
+        self.assertEqual(text, current)
 
     def test_updater_targets(self):
         updater = (V10 / "updater_app/updater.py").read_text(encoding="utf-8")
-        self.assertIn('TO_VERSION = "10.12.0"', updater)
-        self.assertIn('FROM_VERSION = "10.11.0"', updater)
-        self.assertIn(".bak-v10110", updater)
-        fallback = (FILES / "Update-to-v10.12.0.ps1").read_text(
+        self.assertIn('TO_VERSION = "10.12.1"', updater)
+        self.assertIn('FROM_VERSION = "10.12.0"', updater)
+        self.assertIn(".bak-v10120", updater)
+        fallback = (FILES / "Update-to-v10.12.1.ps1").read_text(
             encoding="utf-8-sig")
-        self.assertIn('$ScriptVersion = "10.12.0"', fallback)
-        self.assertIn(".bak-v10110", fallback)
-        self.assertIn("Already 10.12.0", fallback)
+        self.assertIn('$ScriptVersion = "10.12.1"', fallback)
+        self.assertIn(".bak-v10120", fallback)
+        self.assertIn("Already 10.12.1", fallback)
 
     def test_cache_bust_rolled(self):
         html = templates.shell(
@@ -319,7 +324,7 @@ class Patch15Statics(unittest.TestCase):
             appearance={}, csrf="csrf")
         self.assertIn("/static/app.css?v=20261209a", html)
         self.assertIn("/static/app.js?v=20261209a", html)
-        self.assertIn("Version 10.12.0", html)
+        self.assertIn("Version 10.12.1", html)
 
 
 if __name__ == "__main__":

@@ -292,6 +292,37 @@ class ConfigStore:
     def path_for(self, name: str) -> Path:
         return Path(str(self.resolved(name)))
 
+    # -- bundled tools (10.12.1) ------------------------------------
+    # The Setup exe installs HandBrakeCLI/ffmpeg/ffprobe into
+    # <install>/tools. A bare tool name in config resolves there
+    # first (mirrors the encoder's Resolve-ToolPath), then PATH;
+    # a value carrying a directory part is the user's explicit
+    # choice and is used as-is.
+    def resolve_tool(self, name: str) -> str:
+        value = str(self.settings().get(name) or DEFAULTS.get(name) or "")
+        if not value:
+            return value
+        if "/" in value or "\\" in value or Path(value).is_absolute():
+            return value
+        leaf = value if value.lower().endswith(".exe") else value + ".exe"
+        bundled = self.install_dir / "tools" / leaf
+        if bundled.exists():
+            return str(bundled)
+        return value
+
+    def tools_status(self) -> dict:
+        """Per-tool resolution facts for First-Run/Config display."""
+        out = {}
+        for name in ("HandBrakeCLI", "FFprobe", "FFmpeg"):
+            resolved = self.resolve_tool(name)
+            bundled = (self.install_dir / "tools" /
+                       (Path(resolved).name if resolved else "")).exists() \
+                and str(self.install_dir / "tools") in resolved
+            found = Path(resolved).exists() or bool(shutil.which(resolved))
+            out[name] = {"resolved": resolved, "bundled": bool(bundled),
+                         "found": bool(found)}
+        return out
+
     def secret(self, name: str) -> str:
         if name in self._secret_cache:
             return self._secret_cache[name]

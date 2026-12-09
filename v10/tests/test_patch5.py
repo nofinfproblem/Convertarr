@@ -457,7 +457,7 @@ class Patch5Test(unittest.TestCase):
     def test_13_version_1020(self):
         status, dash, _, _ = self.req("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn("Version 10.12.0", dash)
+        self.assertIn("Version 10.12.1", dash)
         self.assertIn("/static/app.css?v=20261209a", dash)
         self.assertIn("/static/app.js?v=20261209a", dash)
 

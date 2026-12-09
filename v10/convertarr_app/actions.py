@@ -307,7 +307,7 @@ class Actions:
             return False, "converted .mp4 missing"
         if p.stat().st_size <= 0:
             return False, "converted .mp4 is empty"
-        ffprobe = str(self.config.settings().get("FFprobe") or "ffprobe")
+        ffprobe = self.config.resolve_tool("FFprobe")
         try:
             proc = subprocess.run(
                 [ffprobe, "-v", "error", "-show_streams", "-of", "json", "--", str(p)],
@@ -325,7 +325,7 @@ class Actions:
                 return False, "ffprobe: no audio stream"
             return True, ""
         except FileNotFoundError:
-            return False, "ffprobe not found (check Config → Tool paths)"
+            return False, "ffprobe not found (re-run the Convertarr Setup exe to restore the bundled tools, or check Config → Tool paths)"
         except Exception as exc:  # noqa: BLE001
             return False, f"ffprobe error: {exc}"
 
@@ -665,8 +665,7 @@ class Actions:
             return {"ok": False, "message": "Refused: not a standardizable subtitle file."}
         if not self._under_watch_folder(path):
             return {"ok": False, "message": "Refused: the file is outside the watch folders."}
-        settings = self.config.settings()
-        ffmpeg = str(settings.get("FFmpeg") or "ffmpeg")
+        ffmpeg = self.config.resolve_tool("FFmpeg")
         target = path.with_suffix(".srt")
         if target.exists():
             return {"ok": False, "message": f"{target.name} already exists — left both files alone."}

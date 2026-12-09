@@ -1,7 +1,7 @@
-"""Patch 6 updater tests (Convertarr 10.12.0): locate-from-anywhere.
+"""Patch 6 updater tests (Convertarr 10.12.1): locate-from-anywhere.
 
 The update EXE must find the install without assuming cwd or its
-own folder (people run Convertarr-Update-10.12.0.exe from
+own folder (people run Convertarr-Setup-10.12.1.exe from
 Downloads): registry InstallLocation first (validated), known
 paths second, first-install default last. Also covered: the
 placeholder-payload refusal, the fresh-install path, the
@@ -26,12 +26,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_patches  # noqa: E402
 import registry as regmod  # noqa: E402
 import updater as upmod  # noqa: E402
-from test_updater import FakeOps, FakeReg  # noqa: E402
+from test_updater import FakeOps, FakeReg, make_fake_tools  # noqa: E402
 
 MASTER_1010 = V10.parent / "Encode-Automation-v10.1.0.ps1"
 MASTER_1030 = V10.parent / "Encode-Automation-v10.3.0.ps1"
-MASTER_1040 = V10.parent / "Encode-Automation-v10.11.0.ps1"
-FALLBACK = V10.parent / "Update-to-v10.12.0.ps1"
+MASTER_1040 = V10.parent / "Encode-Automation-v10.12.0.ps1"
+FALLBACK = V10.parent / "Update-to-v10.12.1.ps1"
 PWSH = Path.home() / "workspace" / "tools" / "powershell" / "pwsh"
 
 
@@ -40,7 +40,7 @@ def make_install(root: Path, with_script=True, with_exe=True) -> Path:
     (install / "v10").mkdir(parents=True)
     if with_script:
         (install / "Encode-Automation.ps1").write_text(
-            '$ScriptVersion = "10.11.0"\n', encoding="utf-8")
+            '$ScriptVersion = "10.12.0"\n', encoding="utf-8")
     if with_exe:
         (install / "v10" / "Convertarr.exe").write_bytes(b"EXE")
     return install
@@ -125,7 +125,7 @@ class LocateTest(unittest.TestCase):
         downloads = self.root / "Downloads"
         downloads.mkdir()
         (downloads / "Encode-Automation.ps1").write_text(
-            '$ScriptVersion = "10.11.0"\n', encoding="utf-8")
+            '$ScriptVersion = "10.12.0"\n', encoding="utf-8")
         (downloads / "Convertarr.exe").write_bytes(b"decoy")
         old_cwd = os.getcwd()
         os.chdir(downloads)
@@ -184,7 +184,7 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
         (self.payload / "version.txt").write_text("new-version", encoding="utf-8")
         shutil.copy2(V10 / "updater_app" / "patches.json",
                      self.payload / "patches.json")
-        # Shipped payload is complete (regenerated from the 10.11.0
+        # Shipped payload is complete (regenerated from the 10.12.0
         # master); force the placeholder state so refusal tests stay
         # meaningful. complete_payload() flips it back.
         data = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))
@@ -203,6 +203,7 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
         data = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))
         data["payload_state"] = "complete"
         (self.payload / "patches.json").write_text(json.dumps(data), encoding="utf-8")
+        make_fake_tools(self.payload)
         if with_encoder:
             text = MASTER_1040.read_text(encoding="utf-8-sig")
             patched = upmod.apply_patches(text, data["patches"])
@@ -237,12 +238,20 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
                                 self.reg, self.log, first_install=True)
         self.assertEqual(code, 0)
         script = (self.install / "Encode-Automation.ps1").read_text(encoding="utf-8")
-        self.assertIn('$ScriptVersion = "10.12.0"', script)
+        self.assertIn('$ScriptVersion = "10.12.1"', script)
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"NEW-EXE")
         self.assertTrue((self.v10 / "convertarr_app" / "new.py").exists())
         self.assertFalse((self.v10 / ".update-staging").exists())
+        # Bundled tools placed + marker written (10.12.1).
+        for name in upmod.TOOL_FILES:
+            self.assertTrue((self.install / "tools" / name).exists(), name)
+        self.assertTrue(
+            (self.install / "tools" / "licenses" / "THIRD-PARTY-NOTICES.txt").exists())
+        marker = json.loads(
+            (self.install / "tools" / ".convertarr-tools.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(marker["tools"]), set(upmod.TOOL_FILES))
         reg = regmod.read_registration(self.reg)
-        self.assertEqual(reg["DisplayVersion"], "10.12.0")
+        self.assertEqual(reg["DisplayVersion"], "10.12.1")
         self.assertEqual(reg["InstallLocation"], str(self.install))
         self.assertEqual(len(ops.started), 1)
 
@@ -256,16 +265,19 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
                          "nothing created when the payload cannot install")
 
     def test_version_constants(self):
-        self.assertEqual(upmod.TO_VERSION, "10.12.0")
-        self.assertEqual(upmod.FROM_VERSION, "10.11.0")
+        self.assertEqual(upmod.TO_VERSION, "10.12.1")
+        self.assertEqual(upmod.FROM_VERSION, "10.12.0")
         self.assertEqual(upmod.ENCODER_BACKUP_NAME,
-                         "Encode-Automation.ps1.bak-v10110")
+                         "Encode-Automation.ps1.bak-v10120")
         data = json.loads((V10 / "updater_app" / "patches.json").read_text(encoding="utf-8"))
-        self.assertEqual(data["from_version"], "10.11.0")
-        self.assertEqual(data["to_version"], "10.12.0")
+        self.assertEqual(data["from_version"], "10.12.0")
+        self.assertEqual(data["to_version"], "10.12.1")
         master = MASTER_1040.read_text(encoding="utf-8-sig")
         out = upmod.apply_patches(master, data["patches"])
-        self.assertIn('$ScriptVersion = "10.12.0"', out)
+        self.assertIn('$ScriptVersion = "10.12.1"', out)
+        current = (V10.parent / "Encode-Automation-v10.12.1.ps1").read_text(
+            encoding="utf-8-sig")
+        self.assertEqual(out, current, "patches reproduce the 10.12.1 master byte-exact")
 
 
 class GeneratorTest(unittest.TestCase):
@@ -329,9 +341,9 @@ class FallbackScriptTest(unittest.TestCase):
         for needle in ("Get-ItemProperty", "InstallLocation",
                        "Uninstall\\Convertarr", "C:\\EncodeAutomation",
                        "Find-ConvertarrInstall", "Test-ConvertarrInstall",
-                       ".bak-v10110", "PayloadState",
-                       "make_patches.py", "Already 10.12.0",
-                       "Convertarr-Update-10.12.0.exe"):
+                       ".bak-v10120", "PayloadState",
+                       "make_patches.py", "Already 10.12.1",
+                       "Convertarr-Setup-10.12.1.exe"):
             self.assertIn(needle, text)
         self.assertIn(make_patches.PS_BEGIN, text)
         self.assertIn(make_patches.PS_END, text)
@@ -356,7 +368,7 @@ class FallbackScriptTest(unittest.TestCase):
             shutil.copy2(MASTER_1040, install / "Encode-Automation.ps1")
             downloads = root / "Downloads"
             downloads.mkdir()
-            script = downloads / "Update-to-v10.12.0.ps1"
+            script = downloads / "Update-to-v10.12.1.ps1"
             shutil.copy2(FALLBACK, script)
             # Shipped payload is complete; force placeholder in the copy
             # so the refusal path stays covered.
@@ -372,7 +384,7 @@ class FallbackScriptTest(unittest.TestCase):
             # Placeholder payload: refusal, no change.
             self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
             self.assertIn("payload is incomplete", proc.stdout)
-            self.assertIn('$ScriptVersion = "10.11.0"',
+            self.assertIn('$ScriptVersion = "10.12.0"',
                           (install / "Encode-Automation.ps1").read_text(encoding="utf-8"))
 
     def test_fallback_complete_payload_applies_from_downloads(self):
@@ -384,7 +396,7 @@ class FallbackScriptTest(unittest.TestCase):
             shutil.copy2(MASTER_1040, install / "Encode-Automation.ps1")
             downloads = root / "Downloads"
             downloads.mkdir()
-            script = downloads / "Update-to-v10.12.0.ps1"
+            script = downloads / "Update-to-v10.12.1.ps1"
             shutil.copy2(FALLBACK, script)
             proc = subprocess.run(
                 [str(PWSH), "-NoProfile", "-File", str(script),
@@ -392,20 +404,23 @@ class FallbackScriptTest(unittest.TestCase):
                 capture_output=True, text=True, timeout=180,
                 cwd=str(downloads))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            self.assertIn('$ScriptVersion = "10.12.0"',
+            self.assertIn('$ScriptVersion = "10.12.1"',
                           (install / "Encode-Automation.ps1").read_text(encoding="utf-8"))
             self.assertTrue(
-                (install / "Encode-Automation.ps1.bak-v10110").exists())
+                (install / "Encode-Automation.ps1.bak-v10120").exists())
 
 
 class BuildScriptTest(unittest.TestCase):
     def test_build_script_1030(self):
-        text = (V10 / "Build-UpdateExe.ps1").read_text(encoding="utf-8")
-        for needle in ("Convertarr-Update-10.12.0", "payload_state",
-                       "Encode-Automation-v10.11.0.ps1", "make_patches.py",
-                       "first install"):
+        text = (V10 / "Build-SetupExe.ps1").read_text(encoding="utf-8")
+        for needle in ("Convertarr-Setup-10.12.1", "payload_state",
+                       "Encode-Automation-v10.12.0.ps1", "make_patches.py",
+                       "first install", "Get-BundledTools.ps1",
+                       "tools-manifest.json", "HandBrakeCLI.exe",
+                       "ffmpeg.exe", "ffprobe.exe"):
             self.assertIn(needle, text)
-        self.assertNotIn("Convertarr-Update-10.11.0.exe", text)
+        self.assertNotIn("Convertarr-Update-10.12.0.exe", text)
+        self.assertNotIn("--name Convertarr-Update", text)
 
 
 if __name__ == "__main__":

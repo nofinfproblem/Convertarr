@@ -38,35 +38,44 @@ to be English: you make the call.
 
 - Windows 10/11 (the encoder runs in your user session so mapped
   drives work; it does not run as a service)
-- [HandBrakeCLI](https://handbrake.fr/), [ffmpeg](https://ffmpeg.org/)
-  and ffprobe on the machine
 - Sonarr and/or Radarr (for monitor-flag handling and quality gates)
+
+HandBrakeCLI, ffmpeg and ffprobe ship inside the Setup exe
+(pinned versions, checksum-verified at build time) and install
+into the `tools` folder — there is nothing else to download.
+If you already have your own copies, point Convertarr at them
+in Config → Tool paths; Convertarr never overwrites tools it
+did not install.
 - Optional: Emby (in-use checks before deletes), SABnzbd (download
   activity checks), Ombi (request badges), an SMTP server (email
   alerts and digests)
 
 ## Install
 
-1. Create the install folder, e.g. `C:\EncodeAutomation`, and copy
-   `Encode-Automation.ps1` (the encoder) into it.
-2. Copy the `v10` folder into the install folder.
-3. Build the app: run
-   `powershell -ExecutionPolicy Bypass -File C:\EncodeAutomation\v10\Build-ConvertarrExe.ps1`
-   (needs Python 3.12+; PyInstaller is installed for you), then
-   `Set-ConvertarrAutoStart.ps1` so Convertarr starts at logon.
-4. Start Convertarr and open `http://localhost:6969`. The First-Run
-   Setup walks you through watch folders, connections, and your
-   quality gate. Your settings land in `config.json` in the install
-   folder — see `config.example.json` for the shape. API keys and the
-   SMTP password are stored as Windows DPAPI ciphertext, never in
-   plain text.
-5. Point Sonarr/Radarr at the same library folders Convertarr
-   watches, and let it run.
+Download `Convertarr-Setup-<version>.exe` from the latest release
+and double-click it. One exe delivers all: it installs the app,
+the encoder, and the bundled tools, registers Convertarr in
+Programs and Features, and starts it. Then open
+`http://localhost:6969` — the First-Run Setup walks you through
+watch folders, connections, and your quality gate. Your settings
+land in `config.json` in the install folder; API keys and the
+SMTP password are stored as Windows DPAPI ciphertext, never in
+plain text. Point Sonarr/Radarr at the same library folders
+Convertarr watches, and let it run.
 
-Updates ship as a double-clickable `Convertarr-Update-<version>.exe`
-(built by `Build-UpdateExe.ps1`); a PowerShell fallback updater is
-included. Every update keeps exactly one rollback backup and cleans
-up after itself.
+The same Setup exe updates an existing install (it locates the
+install through the registry, so it can run from anywhere). A
+PowerShell fallback updater is included in the repo. Every
+update keeps exactly one rollback backup and cleans up after
+itself.
+
+Building from source instead: copy `Encode-Automation.ps1` and
+the `v10` folder into your install folder, run
+`powershell -ExecutionPolicy Bypass -File C:\EncodeAutomation\v10\Build-ConvertarrExe.ps1`
+(needs Python 3.12+; PyInstaller is installed for you), then
+`Set-ConvertarrAutoStart.ps1` so Convertarr starts at logon. The
+Setup exe itself builds with `v10\Build-SetupExe.ps1`, which
+fetches the pinned bundled tools via `v10\Get-BundledTools.ps1`.
 
 ## Modes
 
@@ -97,7 +106,7 @@ up after itself.
 
 - Python tests: `cd v10 && python -m unittest discover -s tests`
 - Encoder harness (PowerShell 7):
-  `pwsh -File tests/powershell/test-v10120.ps1`
+  `pwsh -File tests/powershell/test-v10121.ps1`
 - Encoder patch payloads are generated with
   `v10/updater_app/make_patches.py` from two encoder masters; the
   generator verifies the patches reproduce the new master exactly
@@ -107,6 +116,11 @@ up after itself.
 
 Convertarr is free software, licensed under the GNU General Public
 License v3.0. See `LICENSE` for the full text.
+
+The Setup exe bundles HandBrakeCLI (GPL-2.0) and ffmpeg/ffprobe
+(GPL-3.0 build) as separate programs Convertarr invokes; their
+license texts ship in the install's `tools\licenses` folder.
+Pinned versions and checksums: `v10/updater_app/tools-pinned.json`.
 
 ## Code signing
 

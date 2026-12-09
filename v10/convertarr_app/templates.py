@@ -9,7 +9,7 @@ from .compliance import CHECKS
 from .config_store import DEFAULTS
 from .state_reader import fmt_mb
 
-VERSION = "10.12.0"
+VERSION = "10.12.1"
 
 
 def esc(v) -> str:
@@ -913,9 +913,9 @@ HELP = {
     "DurationToleranceSeconds": "The converted file's duration must match the original within this many seconds, or it fails verification.",
     "MinOutputSizeRatio": "The converted file must be at least this fraction of the original's size, or it's treated as a failed encode.",
     "MinOutputSizeMB": "The converted file must be at least this many MB, or it's treated as a failed encode.",
-    "HandBrakeCLI": "The HandBrake command-line tool Convertarr encodes with (name or full path).",
-    "FFprobe": "The ffprobe tool Convertarr inspects files with (name or full path).",
-    "FFmpeg": "The ffmpeg tool Convertarr re-tags and verifies with (name or full path).",
+    "HandBrakeCLI": "The HandBrake command-line tool Convertarr encodes with. Bundled with Convertarr (tools folder); a bare name uses the bundled copy, a full path overrides it.",
+    "FFprobe": "The ffprobe tool Convertarr inspects files with. Bundled with Convertarr (tools folder); a bare name uses the bundled copy, a full path overrides it.",
+    "FFmpeg": "The ffmpeg tool Convertarr re-tags and verifies with. Bundled with Convertarr (tools folder); a bare name uses the bundled copy, a full path overrides it.",
     "RecentEpisodePriorityDays": "Episodes that aired within this window encode ahead of movies and backfill. Set 0 to turn priority off.",
     "MaxRetries": "How many times a failed encode is retried before it's flagged for you.",
     "HandBrakeTimeoutHours": "An encode running longer than this is stopped and flagged.",
@@ -1449,7 +1449,25 @@ def setup_page(status: dict, health: dict, settings: dict, csrf: str,
                compliance_results: dict | None = None,
                users: list | None = None,
                foreign_findings: list | None = None,
-               compliance_running: str | None = None) -> str:
+               compliance_running: str | None = None,
+               tools_status: dict | None = None) -> str:
+    # Bundled tools (10.12.1): the Setup exe installs
+    # HandBrakeCLI/ffmpeg/ffprobe - First-Run confirms them
+    # instead of sending the user on a tool hunt. Missing tools
+    # get the repair path, never a silent skip.
+    if tools_status:
+        missing = [n for n, s in tools_status.items() if not s.get("found")]
+        if not missing:
+            tools_html = ('<p class="meta">Bundled tools: HandBrakeCLI, ffmpeg and '
+                          'ffprobe are installed with Convertarr (tools folder) — '
+                          'nothing to download before your first encode.</p>')
+        else:
+            tools_html = ('<p class="meta"><strong>Tools missing: '
+                          + esc(", ".join(missing)) + '.</strong> Re-run the '
+                          'Convertarr Setup exe to restore the bundled tools, or '
+                          'point Config → Tool paths at your own copies.</p>')
+    else:
+        tools_html = ""
     folders = "".join(
         f"<tr><td class='mono'>{esc(f)}</td><td>{'OK' if Path(str(f)).exists() else 'Not reachable from this sandbox/session'}</td></tr>"
         for f in settings.get("WatchFolders") or [])
@@ -1485,6 +1503,7 @@ def setup_page(status: dict, health: dict, settings: dict, csrf: str,
 <div class="card"><div class="card-head"><h3>1 · Welcome</h3></div><div class="card-body">
 <p>Convertarr converts the files already in your library to your chosen format, in place, and replaces the originals only after every safety check passes. Your admin account exists — no default password is shipped.</p>
 <p class="meta">Encoder: {'running' if status['encoder'].get('running') else 'stopped'} · placements {status['counts']['placements']} · processed {status['counts']['processed']}</p>
+{tools_html}
 <p>{run_checks_btn}</p>
 <p class="meta">Language decisions happen in Needs Attention — the encoder's console prompt window can be turned off in Config → Language (“Console prompt window”) so nothing pops up on this PC. It stays on until you flip it; Convertarr never changes it behind your back.</p>
 {checks_html}</div></div>

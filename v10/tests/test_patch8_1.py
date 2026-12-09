@@ -98,7 +98,7 @@ class GrandfatheredCompliance(Patch8Base):
 
 class Version1051(unittest.TestCase):
     def test_version_strings(self):
-        self.assertEqual(templates.VERSION, "10.12.0")
+        self.assertEqual(templates.VERSION, "10.12.1")
 
 
 class FirstRunForeignReview(Patch8Base):

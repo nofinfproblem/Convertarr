@@ -461,7 +461,7 @@ class ConvertarrApp:
             return "Dry-run preview: the queue is empty — nothing to preview."
         f = up[0]
         return (f"Dry-run preview (sample): for the next queued file, Convertarr would run the profile recipe below and stop before encoding.\n\n"
-                f"{settings.get('HandBrakeCLI')} -i \"{f['path']}\" --format av_mp4 --encoder x264 "
+                f"{self.config.resolve_tool('HandBrakeCLI')} -i \"{f['path']}\" --format av_mp4 --encoder x264 "
                 f"--encoder-preset {settings.get('VideoPreset')} --encoder-profile {settings.get('VideoProfile')} "
                 f"--quality {settings.get('VideoQuality')} --audio-lang-list {settings.get('AudioLanguage')} --all-audio "
                 f"--aencoder av_aac --mixdown stereo --native-language {settings.get('AudioLanguage')}"
@@ -613,7 +613,7 @@ class ConvertarrApp:
 
 def make_handler(app: ConvertarrApp):
     class Handler(BaseHTTPRequestHandler):
-        server_version = "Convertarr/10.12.0"
+        server_version = "Convertarr/10.12.1"
 
         def log_message(self, fmt, *args):  # keep console quiet; app logs live in files
             pass
@@ -855,7 +855,8 @@ def make_handler(app: ConvertarrApp):
                                             users=app.auth.list_users(),
                                             foreign_findings=[f for f in app.compliance_findings()
                                                               if str(f.get("id") or "").startswith("foreign-review:")],
-                                            compliance_running=app.compliance.running)
+                                            compliance_running=app.compliance.running,
+                                            tools_status=app.config.tools_status())
                 return self._page("First-Run Setup", body, "setup", flash, flash_err)
             return self._html("<h1>404</h1><p>Not found.</p>", 404)
 

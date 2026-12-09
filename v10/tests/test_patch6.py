@@ -315,15 +315,15 @@ class Patch6Test(unittest.TestCase):
     def test_02_version_and_cache_bust(self):
         status, dash, _, _ = self.req("GET", "/")
         self.assertEqual(status, 200)
-        self.assertIn("Version 10.12.0", dash)
+        self.assertIn("Version 10.12.1", dash)
         self.assertIn("/static/app.css?v=20261209a", dash)
         self.assertIn("/static/app.js?v=20261209a", dash)
         status, login, _, _ = self.req("GET", "/login", cookie=False)
         self.assertIn("/static/app.css?v=20261209a", login)
         version_txt = (Path(__file__).resolve().parent.parent
                        / "version.txt").read_text(encoding="utf-8")
-        self.assertIn("10.12.0.0", version_txt)
-        self.assertEqual(templates.VERSION, "10.12.0")
+        self.assertIn("10.12.1.0", version_txt)
+        self.assertEqual(templates.VERSION, "10.12.1")
 
     # -- item 3: Needs Attention exclusion ------------------------------------
     def test_03_attention_excludes_reconverting(self):

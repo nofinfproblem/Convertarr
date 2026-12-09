@@ -1,187 +1,47 @@
 {
-  "from_version": "10.11.0",
-  "to_version": "10.12.0",
+  "from_version": "10.12.0",
+  "to_version": "10.12.1",
   "payload_state": "complete",
   "patches": [
     {
-      "name": "P1 $ScriptVersion = \"10.12.0\"",
-      "old": "$ScriptVersion = \"10.11.0\"",
-      "new": "$ScriptVersion = \"10.12.0\""
+      "name": "P1 HandBrakeCLI and ffmpeg/ffprobe ship inside the Convertarr",
+      "old": "    Requires HandBrakeCLI and ffmpeg/ffprobe on PATH (or set full\n    paths in config). Windows PowerShell 5.1 compatible.",
+      "new": "    HandBrakeCLI and ffmpeg/ffprobe ship inside the Convertarr\n    Setup exe and install into the tools folder beside this\n    script (10.12.1); bare tool names in config resolve there\n    first, then PATH. Windows PowerShell 5.1 compatible."
     },
     {
-      "name": "P2 ModeMigration = \"10.12.0\"   # fresh configs are born with the cu",
-      "old": "        ModeMigration = \"10.11.0\"   # fresh configs are born with the current mode semantics",
-      "new": "        ModeMigration = \"10.12.0\"   # fresh configs are born with the current mode semantics"
+      "name": "P2 $ScriptVersion = \"10.12.1\"",
+      "old": "$ScriptVersion = \"10.12.0\"",
+      "new": "$ScriptVersion = \"10.12.1\""
     },
     {
-      "name": "P3 ([string]$Config.ModeMigration -in @(\"v9.0.13\", \"10.1.0\", \"10.2.",
-      "old": "               ([string]$Config.ModeMigration -in @(\"v9.0.13\", \"10.1.0\", \"10.2.0\", \"10.3.0\", \"10.4.0\", \"10.5.0\", \"10.5.1\", \"10.6.0\", \"10.7.0\", \"10.8.0\", \"10.9.0\", \"10.10.0\", \"10.11.0\"))",
-      "new": "               ([string]$Config.ModeMigration -in @(\"v9.0.13\", \"10.1.0\", \"10.2.0\", \"10.3.0\", \"10.4.0\", \"10.5.0\", \"10.5.1\", \"10.6.0\", \"10.7.0\", \"10.8.0\", \"10.9.0\", \"10.10.0\", \"10.11.0\", \"10.12.0\"))"
+      "name": "P3 Tool locations. Bare names resolve to the bundled tools folder",
+      "old": "# Tool locations. Bare names rely on PATH; use full paths if needed, e.g.\n# \"C:\\Program Files\\HandBrake\\HandBrakeCLI.exe\".",
+      "new": "# Tool locations. Bare names resolve to the bundled tools folder\n# beside this script first (10.12.1 - the Setup exe installs\n# HandBrakeCLI/ffmpeg/ffprobe there), then PATH. Full paths in\n# config are used as-is, e.g. \"C:\\Program Files\\HandBrake\\HandBrakeCLI.exe\"."
     },
     {
-      "name": "P4 $Config | Add-Member -NotePropertyName ModeMigration -NoteProper",
-      "old": "            $Config | Add-Member -NotePropertyName ModeMigration -NotePropertyValue \"10.11.0\"\n        } else {\n            $Config.ModeMigration = \"10.11.0\"",
-      "new": "            $Config | Add-Member -NotePropertyName ModeMigration -NotePropertyValue \"10.12.0\"\n        } else {\n            $Config.ModeMigration = \"10.12.0\""
+      "name": "P4 ModeMigration = \"10.12.1\"   # fresh configs are born with the cu",
+      "old": "        ModeMigration = \"10.12.0\"   # fresh configs are born with the current mode semantics",
+      "new": "        ModeMigration = \"10.12.1\"   # fresh configs are born with the current mode semantics"
     },
     {
-      "name": "P5 if (Test-TrustedOutputExcluded -State $Context.State -File $File",
-      "old": "    if ($Context.RetryCounts.ContainsKey($key) -and $Context.RetryCounts[$key] -ge $MaxRetries) { return $null }\n    if (-not (Test-FileStable -File $File)) { return $null }",
-      "new": "    if ($Context.RetryCounts.ContainsKey($key) -and $Context.RetryCounts[$key] -ge $MaxRetries) { return $null }\n    if (Test-TrustedOutputExcluded -State $Context.State -File $File) { return $null }\n    if (-not (Test-FileStable -File $File)) { return $null }"
+      "name": "P5 ([string]$Config.ModeMigration -in @(\"v9.0.13\", \"10.1.0\", \"10.2.",
+      "old": "               ([string]$Config.ModeMigration -in @(\"v9.0.13\", \"10.1.0\", \"10.2.0\", \"10.3.0\", \"10.4.0\", \"10.5.0\", \"10.5.1\", \"10.6.0\", \"10.7.0\", \"10.8.0\", \"10.9.0\", \"10.10.0\", \"10.11.0\", \"10.12.0\"))",
+      "new": "               ([string]$Config.ModeMigration -in @(\"v9.0.13\", \"10.1.0\", \"10.2.0\", \"10.3.0\", \"10.4.0\", \"10.5.0\", \"10.5.1\", \"10.6.0\", \"10.7.0\", \"10.8.0\", \"10.9.0\", \"10.10.0\", \"10.11.0\", \"10.12.0\", \"10.12.1\"))"
     },
     {
-      "name": "P6 param($State, [string]$Key, [string]$Path, [string]$Reason, [str",
-      "old": "    param($State, [string]$Key, [string]$Path, [string]$Reason)",
-      "new": "    param($State, [string]$Key, [string]$Path, [string]$Reason, [string]$Quality = \"\")"
+      "name": "P6 $Config | Add-Member -NotePropertyName ModeMigration -NoteProper",
+      "old": "            $Config | Add-Member -NotePropertyName ModeMigration -NotePropertyValue \"10.12.0\"\n        } else {\n            $Config.ModeMigration = \"10.12.0\"",
+      "new": "            $Config | Add-Member -NotePropertyName ModeMigration -NotePropertyValue \"10.12.1\"\n        } else {\n            $Config.ModeMigration = \"10.12.1\""
     },
     {
-      "name": "P7 Quality   = $Quality   # probed video quality label (10.12.0); \"",
-      "old": "        FlaggedAt = (Get-Date).ToString(\"o\")\n    }",
-      "new": "        FlaggedAt = (Get-Date).ToString(\"o\")\n        Quality   = $Quality   # probed video quality label (10.12.0); \"\" = unknown, app shows nothing\n    }"
+      "name": "P7 Bundled tools (10.12.1): the Setup exe installs HandBrakeCLI,",
+      "old": "\nLoad-ConvertarrConfig",
+      "new": "\nLoad-ConvertarrConfig\n\n# Bundled tools (10.12.1): the Setup exe installs HandBrakeCLI,\n# ffmpeg and ffprobe into the tools folder beside this script.\n# A bare tool name in config (\"HandBrakeCLI\", \"ffprobe\",\n# \"ffmpeg\") resolves to that folder first, so a fresh install\n# encodes with no manual tool step; PATH stays the fallback,\n# and a config value carrying a directory part is the user's\n# explicit choice, used as-is.\nfunction Resolve-ToolPath {\n    param([string]$Value, [string]$Root = $PSScriptRoot)\n    if ([string]::IsNullOrWhiteSpace($Value)) { return $Value }\n    if ([System.IO.Path]::IsPathRooted($Value)) { return $Value }\n    if ($Value.Contains(\"\\\") -or $Value.Contains(\"/\")) { return $Value }\n    $leaf = $Value\n    if (-not $leaf.EndsWith(\".exe\", [System.StringComparison]::OrdinalIgnoreCase)) { $leaf = \"$leaf.exe\" }\n    $bundled = Join-Path $Root (Join-Path \"tools\" $leaf)\n    if (Test-Path -LiteralPath $bundled) { return $bundled }\n    return $Value\n}\n$HandBrakeCLI = Resolve-ToolPath $HandBrakeCLI\n$FFprobe      = Resolve-ToolPath $FFprobe\n$FFmpeg       = Resolve-ToolPath $FFmpeg"
     },
     {
-      "name": "P8 }",
-      "old": "    return ($parts.Size -eq $File.Length)\n}",
-      "new": "    return ($parts.Size -eq $File.Length)\n}\n\n# Join-time trust exclusion (10.12.0): a\n# Convertarr output that lands mid-batch must never rejoin\n# the queue. On Dec 8 placed outputs (movies AND One Piece\n# episodes - timing, not file type) rejoined because the\n# batch's processed-key snapshot predated their placements,\n# and only skipped at Processing time. Eligibility now\n# evaluates trust at join/scan time: trusted outputs are\n# excluded from the join scan, the full walk, the main scan\n# and the PendingJoins drain, so finished files never show\n# as pending work. The Processing-time SKIPPED (trusted\n# Convertarr output) check stays as the safety net for the\n# placement race window. A re-queued placement does not\n# trust (Test-ConvertarrTrustedOutput honors RequeuedAt),\n# so compliance re-conversions still queue normally. The\n# exclusion logs once per path per run - join scans poll\n# every minute and must not spam the log.\n$script:TrustedJoinSkipsLogged = @{}\n\nfunction Test-TrustedOutputExcluded {\n    param(\n        [Parameter(Mandatory = $true)]$State,\n        [Parameter(Mandatory = $true)][System.IO.FileInfo]$File\n    )\n    if (-not (Test-ConvertarrTrustedOutput -State $State -File $File)) { return $false }\n    $pathKey = $File.FullName.ToLowerInvariant()\n    if (-not $script:TrustedJoinSkipsLogged.ContainsKey($pathKey)) {\n        $script:TrustedJoinSkipsLogged[$pathKey] = $true\n        Write-Log (\"Not queued (trusted Convertarr output, join-time trust check): {0}\" -f $File.Name)\n    }\n    return $true\n}"
-    },
-    {
-      "name": "P9 Record a compliant skip for the daily digest. The file is alread",
-      "old": "# Record a compliant skip for the daily digest. The file is already\n# marked processed by the caller, so this entry is only the report trail.\nfunction Add-CompliantSkip {\n    param($State, $Candidate)\n    $file = $Candidate.File\n    $State.CompliantSkips += [pscustomobject]@{\n        Key       = $Candidate.Key\n        Path      = $file.FullName\n        SizeMB    = [math]::Round($file.Length / 1MB, 1)\n        SkippedAt = (Get-Date).ToString(\"o\")\n    }\n}\n\n",
-      "new": ""
-    },
-    {
-      "name": "P10 param($State, [string]$OriginalPath, [string]$OutputPath, [strin",
-      "old": "    param($State, [string]$OriginalPath, [string]$OutputPath, [string]$OriginalKey, [string]$OutputKey, [bool]$IgnoreConvert, $SourceDurationSeconds = $null, [string]$SourceVideoCodec = \"\", [string]$SourceAudioLayout = \"\")",
-      "new": "    param($State, [string]$OriginalPath, [string]$OutputPath, [string]$OriginalKey, [string]$OutputKey, [bool]$IgnoreConvert, $SourceDurationSeconds = $null, [string]$SourceVideoCodec = \"\", [string]$SourceAudioLayout = \"\", [string]$SourceResolution = \"\")"
-    },
-    {
-      "name": "P11 SourceResolution = $SourceResolution   # probed quality label (1",
-      "old": "        SourceAudioLayout = $SourceAudioLayout\n        ReplaceStatus    = \"Pending\"   # Pending|Blocked|Deleted|Done|AlreadyGone|Superseded|Missing|Failed|Flagged|NotApplicable|ReplacedInPlace",
-      "new": "        SourceAudioLayout = $SourceAudioLayout\n        SourceResolution = $SourceResolution   # probed quality label (10.12.0) for Needs Attention rows\n        ReplaceStatus    = \"Pending\"   # Pending|Blocked|Deleted|Done|AlreadyGone|Superseded|Missing|Failed|Flagged|NotApplicable|ReplacedInPlace"
-    },
-    {
-      "name": "P12 VideoWidth      = $null   # first real video stream (10.12.0: Ne",
-      "old": "        VideoCodec      = $null   # e.g. \"h264\" - used by the compliance check\n        AudioTracks     = @()     # @{ Index; Codec; Channels; Language } - Index is 1-based in source audio order (HandBrake --audio numbering; dual-track selection)",
-      "new": "        VideoCodec      = $null   # e.g. \"h264\" - used by the compliance check\n        VideoWidth      = $null   # first real video stream (10.12.0: Needs Attention quality label)\n        VideoHeight     = $null\n        AudioTracks     = @()     # @{ Index; Codec; Channels; Language } - Index is 1-based in source audio order (HandBrake --audio numbering; dual-track selection)"
-    },
-    {
-      "name": "P13 if ($null -eq $result.VideoWidth) {",
-      "old": "                    if ($null -eq $result.VideoCodec -and $null -ne $videoCodec) { $result.VideoCodec = $videoCodec }\n                    $streamDuration = Get-JsonProperty $s 'duration'",
-      "new": "                    if ($null -eq $result.VideoCodec -and $null -ne $videoCodec) { $result.VideoCodec = $videoCodec }\n                    if ($null -eq $result.VideoWidth) {\n                        $dimW = Get-JsonProperty $s 'width'\n                        if ($null -eq $dimW) { $dimW = Get-JsonProperty $s 'coded_width' }\n                        $dimH = Get-JsonProperty $s 'height'\n                        if ($null -eq $dimH) { $dimH = Get-JsonProperty $s 'coded_height' }\n                        if ($null -ne $dimW) { try { $result.VideoWidth = [int]$dimW } catch { } }\n                        if ($null -ne $dimH) { try { $result.VideoHeight = [int]$dimH } catch { } }\n                    }\n                    $streamDuration = Get-JsonProperty $s 'duration'"
-    },
-    {
-      "name": "P14 function Get-HandBrakeProgressPercent {",
-      "old": "function Get-HandBrakeProgressPercent {\n    $progress = Get-HandBrakeProgress\n    if ($null -eq $progress) { return $null }\n    return $progress.Percent\n}\n\n",
-      "new": ""
-    },
-    {
-      "name": "P15 are frozen by design and excluded. The predicate is",
-      "old": "# are frozen by design and excluded.\nfunction Test-EncodeStalled {\n    param(\n        [Parameter(Mandatory = $true)][datetime]$LastPercentAdvanceAt,\n        [Parameter(Mandatory = $true)][datetime]$LastLogGrowthAt,\n        [Parameter(Mandatory = $true)][datetime]$LastCpuActivityAt,\n        [Parameter(Mandatory = $true)][datetime]$Now,\n        [Parameter(Mandatory = $true)][double]$ThresholdSeconds,\n        [bool]$Suspended = $false\n    )\n    if ($Suspended) { return $false }\n    return ((($Now - $LastPercentAdvanceAt).TotalSeconds -ge $ThresholdSeconds) -and\n            (($Now - $LastLogGrowthAt).TotalSeconds -ge $ThresholdSeconds) -and\n            (($Now - $LastCpuActivityAt).TotalSeconds -ge $ThresholdSeconds))\n}\n\nfunction Get-HandBrakeLogStamp {\n    # \"length|mtimeTicks\" for the HandBrake log, \"\" when absent.\n    # Any change means HandBrake is alive and writing.\n    try {\n        $item = Get-Item -LiteralPath $HandBrakeLog -ErrorAction Stop\n        return (\"{0}|{1}\" -f $item.Length, $item.LastWriteTimeUtc.Ticks)\n    } catch {\n        return \"\"\n    }\n}",
-      "new": "# are frozen by design and excluded. The predicate is\n# implemented inline in the transport runspace below\n# (the $allDead check), where the three signal timestamps\n# live."
-    },
-    {
-      "name": "P16 if (Test-TrustedOutputExcluded -State $State -File $file) { cont",
-      "old": "            if ($RetryCounts.ContainsKey($key) -and $RetryCounts[$key] -ge $MaxRetries) { continue }\n            if (-not (Test-FileStable -File $file)) { continue }",
-      "new": "            if ($RetryCounts.ContainsKey($key) -and $RetryCounts[$key] -ge $MaxRetries) { continue }\n            if (Test-TrustedOutputExcluded -State $State -File $file) { continue }\n            if (-not (Test-FileStable -File $file)) { continue }"
-    },
-    {
-      "name": "P17 Code-error paging (10.12.0): an encode failure",
-      "old": "function Record-Failure {\n    param($State, $Candidate, [string]$Reason, [string]$TempPath)",
-      "new": "# Code-error paging (10.12.0): an encode failure\n# caused by Convertarr's own code - an unexpected exception\n# (the Dec 8 'Stalled' crash shape), a progress-transport\n# failure, a HandBrake start failure, an unknown Mode - is\n# not a bad file, and waiting for the final-attempt flag\n# alert means an overnight repeat burns silently until\n# morning. Code errors email immediately on first\n# occurrence: one email per distinct error signature per\n# run, so the same defect hitting ten files pages once and\n# the rest ride the normal retry/flag path. Ordinary file\n# failures (unreadable source, HandBrake exit code,\n# verification, timeout, placement moves) never page early.\n$script:CodeErrorEmailedSignatures = @{}\n\nfunction Get-CodeErrorSignature {\n    param([string]$Reason, [string]$Path)\n    $sig = [string]$Reason\n    if (-not [string]::IsNullOrWhiteSpace($Path)) {\n        $sig = $sig.Replace($Path, \"<file>\")\n        $name = [System.IO.Path]::GetFileName($Path)\n        if (-not [string]::IsNullOrWhiteSpace($name)) { $sig = $sig.Replace($name, \"<file>\") }\n    }\n    $sig = $sig -replace '\\d+', '#'\n    $sig = ($sig -replace '\\s+', ' ').Trim().ToLowerInvariant()\n    if ($sig.Length -gt 240) { $sig = $sig.Substring(0, 240) }\n    return $sig\n}\n\nfunction Send-CodeErrorEmail {\n    param($Candidate, [string]$Reason, [int]$Attempt)\n    # First occurrence only, per distinct signature. The\n    # signature is stamped BEFORE the send (the error-email\n    # pattern), so a send failure cannot re-page on every\n    # retry; the failure itself stays in the log either way.\n    try {\n        $path = [string]$Candidate.File.FullName\n        $sig = Get-CodeErrorSignature -Reason $Reason -Path $path\n        if ($script:CodeErrorEmailedSignatures.ContainsKey($sig)) {\n            Write-Log (\"Code error (already emailed this run - not paging again): {0} - {1}\" -f $path, $Reason) \"ERROR\"\n            return $false\n        }\n        $script:CodeErrorEmailedSignatures[$sig] = (Get-Date).ToString(\"o\")\n        $lines = @()\n        $lines += (\"Convertarr hit a CODE error while processing a file - this is a Convertarr defect, not a bad source file. It is emailed immediately (attempt {0} of {1}) instead of waiting for the final attempt.\" -f $Attempt, $MaxRetries)\n        $lines += \"\"\n        $lines += (\"File: {0}\" -f $path)\n        $lines += (\"Error: {0}\" -f $Reason)\n        $lines += (\"Log: {0}\" -f $LogFile)\n        $lines += \"\"\n        $lines += \"The file keeps its normal retries. If the same code error repeats, Convertarr will not page again this run - the final-attempt flag alert still follows if the file flags. A code error overnight usually means every encode is failing the same way: check the log before assuming the queue is healthy.\"\n        Send-NotificationEmail -Subject (\"Encode automation: CODE ERROR - {0}\" -f $Candidate.File.Name) -Body ($lines -join \"`n\")\n        Write-Log (\"Code error emailed immediately (first occurrence): {0} - {1}\" -f $path, $Reason) \"ERROR\"\n        return $true\n    } catch {\n        Write-Log \"Code-error email path failed (the encode failure itself is already recorded): $_\" \"ERROR\"\n        return $false\n    }\n}\n\n# Video quality label (10.12.0): Needs Attention\n# rows show the file's video quality so a prompt can be\n# judged without opening Sonarr/Radarr (the NCIS NY 720p\n# untagged prompt). Built from the probe the encoder already\n# ran - no extra probing anywhere. \"\" when the probe carried\n# no dimensions: the app then shows nothing, never a guess.\nfunction Get-VideoQualityLabel {\n    param($MediaInfo)\n    try {\n        if ($null -eq $MediaInfo) { return \"\" }\n        $w = 0; $h = 0\n        if ($null -ne $MediaInfo.VideoWidth) { $w = [int]$MediaInfo.VideoWidth }\n        if ($null -ne $MediaInfo.VideoHeight) { $h = [int]$MediaInfo.VideoHeight }\n        if ($w -le 0 -and $h -le 0) { return \"\" }\n        $class = \"\"\n        if ($h -ge 2000 -or $w -ge 3800) { $class = \"2160p\" }\n        elseif ($h -ge 1000 -or $w -ge 1900) { $class = \"1080p\" }\n        elseif ($h -ge 700 -or $w -ge 1260) { $class = \"720p\" }\n        elseif ($h -ge 460 -or $w -ge 840) { $class = \"480p\" }\n        elseif ($h -ge 340 -or $w -ge 620) { $class = \"360p\" }\n        elseif ($h -gt 0) { $class = (\"{0}p\" -f $h) }\n        else { $class = (\"{0}w\" -f $w) }\n        $parts = @($class)\n        if ($w -gt 0 -and $h -gt 0) { $parts += (\"{0}x{1}\" -f $w, $h) }\n        $codec = [string]$MediaInfo.VideoCodec\n        if (-not [string]::IsNullOrWhiteSpace($codec)) { $parts += $codec }\n        return ($parts -join \" - \")\n    } catch {\n        return \"\"\n    }\n}\n\nfunction Record-Failure {\n    param($State, $Candidate, [string]$Reason, [string]$TempPath, [switch]$CodeError, [string]$Quality = \"\")"
-    },
-    {
-      "name": "P18 -Reason \"Failed $count times: $Reason\" -Quality $Quality",
-      "old": "            -Reason \"Failed $count times: $Reason\"",
-      "new": "            -Reason \"Failed $count times: $Reason\" -Quality $Quality"
-    },
-    {
-      "name": "P19 Code errors page on first occurrence (10.12.0); the",
-      "old": "}\n\nfunction Flag-File {\n    param($State, $Candidate, [string]$Reason)\n    Add-Flagged -State $State -Key $Candidate.Key -Path $Candidate.File.FullName -Reason $Reason",
-      "new": "    # Code errors page on first occurrence (10.12.0); the\n    # retry counting and final-attempt flag alert above are\n    # unchanged for every failure kind.\n    if ($CodeError) {\n        [void](Send-CodeErrorEmail -Candidate $Candidate -Reason $Reason -Attempt $count)\n    }\n}\n\nfunction Flag-File {\n    param($State, $Candidate, [string]$Reason, [string]$Quality = \"\")\n    Add-Flagged -State $State -Key $Candidate.Key -Path $Candidate.File.FullName -Reason $Reason -Quality $Quality"
-    },
-    {
-      "name": "P20 param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Ma",
-      "old": "    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Key)\n    $entries = @(Get-PendingReTagEntries)\n    if (@($entries | Where-Object { $_.Key -eq $Key }).Count -gt 0) { return }",
-      "new": "    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$Key, [string]$Quality = \"\")\n    $entries = @(Get-PendingReTagEntries)\n    $existing = $entries | Where-Object { $_.Key -eq $Key } | Select-Object -First 1\n    if ($null -ne $existing) {\n        # Refresh the quality label on re-scan (10.12.0) so a\n        # prompt recorded before quality capture fills in on\n        # the next pass instead of staying blank forever.\n        if (-not [string]::IsNullOrWhiteSpace($Quality)) {\n            if ($null -eq $existing.PSObject.Properties['Quality']) {\n                $existing | Add-Member -NotePropertyName Quality -NotePropertyValue $Quality\n            } else {\n                $existing.Quality = $Quality\n            }\n            Save-PendingReTagEntries -Entries $entries\n        }\n        return\n    }"
-    },
-    {
-      "name": "P21 Quality = $Quality   # probed video quality label (10.12.0); \"\" ",
-      "old": "        AddedAt = (Get-Date).ToString(\"o\")\n    }",
-      "new": "        AddedAt = (Get-Date).ToString(\"o\")\n        Quality = $Quality   # probed video quality label (10.12.0); \"\" = unknown, app shows nothing\n    }"
-    },
-    {
-      "name": "P22 $qualityLabel = \"\"   # probed video quality (10.12.0); set after",
-      "old": "    $tempPath = $null",
-      "new": "    $tempPath = $null\n    $qualityLabel = \"\"   # probed video quality (10.12.0); set after the probe, \"\" until then"
-    },
-    {
-      "name": "P23 $qualityLabel = Get-VideoQualityLabel -MediaInfo $sourceInfo",
-      "old": "            return \"Flagged\"\n        }\n\n        # Ignore list. \"leave\" = never touch this file (recorded",
-      "new": "            return \"Flagged\"\n        }\n        $qualityLabel = Get-VideoQualityLabel -MediaInfo $sourceInfo\n\n        # Ignore list. \"leave\" = never touch this file (recorded"
-    },
-    {
-      "name": "P24 Add-PendingReTag -Path $file.FullName -Key $Candidate.Key -Quali",
-      "old": "                    Add-PendingReTag -Path $file.FullName -Key $Candidate.Key",
-      "new": "                    Add-PendingReTag -Path $file.FullName -Key $Candidate.Key -Quality $qualityLabel"
-    },
-    {
-      "name": "P25 Flag-File -State $State -Candidate $Candidate -Reason (Get-NoEng",
-      "old": "                Flag-File -State $State -Candidate $Candidate -Reason (Get-NoEnglishAudioReason -MediaInfo $sourceInfo)",
-      "new": "                Flag-File -State $State -Candidate $Candidate -Reason (Get-NoEnglishAudioReason -MediaInfo $sourceInfo) -Quality $qualityLabel"
-    },
-    {
-      "name": "P26 Flag-File -State $State -Candidate $Candidate -Reason \"An .mp4 w",
-      "old": "            Flag-File -State $State -Candidate $Candidate -Reason \"An .mp4 with the same name already exists in the folder and Convertarr did not place it. Not overwriting it.\"",
-      "new": "            Flag-File -State $State -Candidate $Candidate -Reason \"An .mp4 with the same name already exists in the folder and Convertarr did not place it. Not overwriting it.\" -Quality $qualityLabel"
-    },
-    {
-      "name": "P27 Flag-File -State $State -Candidate $Candidate -Reason (\"Encode s",
-      "old": "                Flag-File -State $State -Candidate $Candidate -Reason (\"Encode stalled twice - file may be damaged. HandBrake made no progress for {0} minute(s) on both attempts (last stall at {1:N1}%). The original was kept.\" -f $StallWatchdogMinutes, [double]$encode.LastPercent)",
-      "new": "                Flag-File -State $State -Candidate $Candidate -Reason (\"Encode stalled twice - file may be damaged. HandBrake made no progress for {0} minute(s) on both attempts (last stall at {1:N1}%). The original was kept.\" -f $StallWatchdogMinutes, [double]$encode.LastPercent) -Quality $qualityLabel"
-    },
-    {
-      "name": "P28 Record-Failure -State $State -Candidate $Candidate -Reason $enco",
-      "old": "            Record-Failure -State $State -Candidate $Candidate -Reason $encode.Error -TempPath $tempPath",
-      "new": "            Record-Failure -State $State -Candidate $Candidate -Reason $encode.Error -TempPath $tempPath -Quality $qualityLabel\n            return \"Failed\"\n        }\n        if (-not [string]::IsNullOrWhiteSpace([string]$encode.Error)) {\n            # A non-empty Error with no timeout/stall is\n            # Convertarr-side: the progress transport failed\n            # or HandBrake never started. That is a code/\n            # environment error, not a bad file - it pages\n            # immediately (10.12.0) instead of hiding behind\n            # a misleading \"exited with code -1\".\n            Save-HandBrakeLogArchive | Out-Null\n            Record-Failure -State $State -Candidate $Candidate -Reason ([string]$encode.Error) -TempPath $tempPath -CodeError -Quality $qualityLabel"
-    },
-    {
-      "name": "P29 Record-Failure -State $State -Candidate $Candidate -Reason (\"Han",
-      "old": "            Record-Failure -State $State -Candidate $Candidate -Reason (\"HandBrakeCLI exited with code {0} (see {1})\" -f $encode.ExitCode, $see) -TempPath $tempPath",
-      "new": "            Record-Failure -State $State -Candidate $Candidate -Reason (\"HandBrakeCLI exited with code {0} (see {1})\" -f $encode.ExitCode, $see) -TempPath $tempPath -Quality $qualityLabel"
-    },
-    {
-      "name": "P30 Record-Failure -State $State -Candidate $Candidate -Reason (\"Ver",
-      "old": "            Record-Failure -State $State -Candidate $Candidate -Reason (\"Verification failed: {0}\" -f $check.Reason) -TempPath $tempPath",
-      "new": "            Record-Failure -State $State -Candidate $Candidate -Reason (\"Verification failed: {0}\" -f $check.Reason) -TempPath $tempPath -Quality $qualityLabel"
-    },
-    {
-      "name": "P31 Record-Failure -State $State -Candidate $Candidate -Reason \"Coul",
-      "old": "                Record-Failure -State $State -Candidate $Candidate -Reason \"Could not move the verified output to $OutputFolder after 3 attempts\" -TempPath $tempPath",
-      "new": "                Record-Failure -State $State -Candidate $Candidate -Reason \"Could not move the verified output to $OutputFolder after 3 attempts\" -TempPath $tempPath -Quality $qualityLabel"
-    },
-    {
-      "name": "P32 Record-Failure -State $State -Candidate $Candidate -Reason \"Coul",
-      "old": "                Record-Failure -State $State -Candidate $Candidate -Reason \"Could not place the verified output next to the original, and the Converted-folder fallback also failed\" -TempPath $tempPath",
-      "new": "                Record-Failure -State $State -Candidate $Candidate -Reason \"Could not place the verified output next to the original, and the Converted-folder fallback also failed\" -TempPath $tempPath -Quality $qualityLabel"
-    },
-    {
-      "name": "P33 $placement = Add-Placement -State $State -OriginalPath $file.Ful",
-      "old": "            $placement = Add-Placement -State $State -OriginalPath $file.FullName -OutputPath $finalPath -OriginalKey $effectiveOriginalKey -OutputKey $outputKey -IgnoreConvert $convertAnyway -SourceDurationSeconds $sourceInfo.DurationSeconds -SourceVideoCodec ([string]$sourceInfo.VideoCodec) -SourceAudioLayout (Get-AudioLayoutSignature -MediaInfo $sourceInfo)",
-      "new": "            $placement = Add-Placement -State $State -OriginalPath $file.FullName -OutputPath $finalPath -OriginalKey $effectiveOriginalKey -OutputKey $outputKey -IgnoreConvert $convertAnyway -SourceDurationSeconds $sourceInfo.DurationSeconds -SourceVideoCodec ([string]$sourceInfo.VideoCodec) -SourceAudioLayout (Get-AudioLayoutSignature -MediaInfo $sourceInfo) -SourceResolution $qualityLabel"
-    },
-    {
-      "name": "P34 Record-Failure -State $State -Candidate $Candidate -Reason (\"Unk",
-      "old": "            Record-Failure -State $State -Candidate $Candidate -Reason (\"Unknown Mode '{0}' - refusing to place or delete anything\" -f $Mode) -TempPath $tempPath",
-      "new": "            Record-Failure -State $State -Candidate $Candidate -Reason (\"Unknown Mode '{0}' - refusing to place or delete anything\" -f $Mode) -TempPath $tempPath -CodeError -Quality $qualityLabel"
-    },
-    {
-      "name": "P35 Record-Failure -State $State -Candidate $Candidate -Reason (\"Une",
-      "old": "        Record-Failure -State $State -Candidate $Candidate -Reason (\"Unexpected error: $_\") -TempPath $null",
-      "new": "        Record-Failure -State $State -Candidate $Candidate -Reason (\"Unexpected error: $_\") -TempPath $null -CodeError -Quality $qualityLabel"
-    },
-    {
-      "name": "P36 Drain-time trust re-check (10.12.0): a",
-      "old": "                        if (@($script:PendingJoins).Count -gt 0) {\n                            $batchTotal += @($script:PendingJoins).Count",
-      "new": "                        if (@($script:PendingJoins).Count -gt 0) {\n                            # Drain-time trust re-check (10.12.0): a\n                            # placement recorded after a join was\n                            # discovered still never enters the queue\n                            # (the snapshot rebuild below drops it too).\n                            $script:PendingJoins = @($script:PendingJoins | Where-Object { -not (Test-TrustedOutputExcluded -State $state -File $_.File) })\n                        }\n                        if (@($script:PendingJoins).Count -gt 0) {\n                            $batchTotal += @($script:PendingJoins).Count"
+      "name": "P8 Write-Log \"Required tool not found: $tool. The bundled tools liv",
+      "old": "            Write-Log \"Required tool not found: $tool. Install it (see the README) and restart the task.\" \"ERROR\"",
+      "new": "            Write-Log \"Required tool not found: $tool. The bundled tools live in the tools folder beside this script - re-run the Convertarr Setup exe to restore them, or set a full tool path in Config. Then restart the task.\" \"ERROR\""
     }
   ]
 }
