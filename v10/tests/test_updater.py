@@ -105,33 +105,33 @@ class UpdaterTest(unittest.TestCase):
         self.script_text = MASTER_1030.read_text(encoding="utf-8-sig")
         (self.install / "Encode-Automation.ps1").write_text(self.script_text, encoding="utf-8")
         (self.install / "config.json").write_text(json.dumps(
-            {"Settings": {"ModeMigration": "10.12.0"}}))
-        (self.install / "state.json").write_text("{}")
+            {"Settings": {"ModeMigration": "10.12.0"}}), encoding="utf-8")
+        (self.install / "state.json").write_text("{}", encoding="utf-8")
         (self.install / "encode-automation.log").write_text(
-            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.12.0\n")
+            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.12.0\n", encoding="utf-8")
         (self.install / "tools" / "HandBrakeCLI.exe").write_bytes(b"hb")
         (self.v10 / "Convertarr.exe").write_bytes(b"OLD-EXE")
-        (self.v10 / "convertarr_app" / "old.py").write_text("old")
-        (self.v10 / "convertarr_app" / "static" / "app.css").write_text("old-css")
-        (self.v10 / "version.txt").write_text("old-version")
-        (self.v10 / "app-actions.log").write_text("actions")
+        (self.v10 / "convertarr_app" / "old.py").write_text("old", encoding="utf-8")
+        (self.v10 / "convertarr_app" / "static" / "app.css").write_text("old-css", encoding="utf-8")
+        (self.v10 / "version.txt").write_text("old-version", encoding="utf-8")
+        (self.v10 / "app-actions.log").write_text("actions", encoding="utf-8")
         # Payload
         self.payload = root / "payload"
         (self.payload / "convertarr_app").mkdir(parents=True)
         (self.payload / "convertarr_app" / "static").mkdir(parents=True)
         (self.payload / "Convertarr.exe").write_bytes(b"NEW-EXE")
         (self.payload / "Convertarr-Uninstall.exe").write_bytes(b"UNINSTALL-EXE")
-        (self.payload / "convertarr_app" / "new.py").write_text("new")
-        (self.payload / "convertarr_app" / "static" / "app.css").write_text("new-css")
-        (self.payload / "version.txt").write_text("new-version")
+        (self.payload / "convertarr_app" / "new.py").write_text("new", encoding="utf-8")
+        (self.payload / "convertarr_app" / "static" / "app.css").write_text("new-css", encoding="utf-8")
+        (self.payload / "version.txt").write_text("new-version", encoding="utf-8")
         shutil.copy2(V10 / "updater_app" / "patches.json", self.payload / "patches.json")
         # Simulate the regenerated payload (make_patches.py sets
         # payload_state=complete once the 10.10.0 encoder master
         # lands); the shipped placeholder state is covered by
         # test_patch6_updater.py.
-        _payload = json.loads((self.payload / "patches.json").read_text())
+        _payload = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))
         _payload["payload_state"] = "complete"
-        (self.payload / "patches.json").write_text(json.dumps(_payload))
+        (self.payload / "patches.json").write_text(json.dumps(_payload), encoding="utf-8")
         self.reg = FakeReg()
         self.logs = []
 
@@ -151,7 +151,7 @@ class UpdaterTest(unittest.TestCase):
         self.assertTrue(info["exe_exists"])
 
     def test_apply_patches(self):
-        patches = json.loads((self.payload / "patches.json").read_text())["patches"]
+        patches = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))["patches"]
         out = upmod.apply_patches(self.script_text, patches)
         self.assertIn('$ScriptVersion = "10.12.0"', out)
         with self.assertRaises(upmod.PatchError):
@@ -176,22 +176,22 @@ class UpdaterTest(unittest.TestCase):
 
     # -- full update ------------------------------------------------------------
     def test_update_happy_path(self):
-        (self.install / "Encode-Automation.ps1.bak-v1010").write_text("older backup")
+        (self.install / "Encode-Automation.ps1.bak-v1010").write_text("older backup", encoding="utf-8")
         ops = FakeOps(http_sequence=(None, 200))
         code = upmod.run_update(self.install, self.payload, ops, self.reg, self.log)
         self.assertEqual(code, 0)
-        script = (self.install / "Encode-Automation.ps1").read_text()
+        script = (self.install / "Encode-Automation.ps1").read_text(encoding="utf-8")
         self.assertIn('$ScriptVersion = "10.12.0"', script)
         backup = self.install / "Encode-Automation.ps1.bak-v10110"
         self.assertTrue(backup.exists())
-        self.assertIn('$ScriptVersion = "10.11.0"', backup.read_text())
+        self.assertIn('$ScriptVersion = "10.11.0"', backup.read_text(encoding="utf-8"))
         self.assertFalse((self.install / "Encode-Automation.ps1.bak-v1010").exists(),
                          "cleanup keeps exactly one rollback backup")
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"NEW-EXE")
         self.assertEqual((self.v10 / "Convertarr-Uninstall.exe").read_bytes(), b"UNINSTALL-EXE")
         self.assertTrue((self.v10 / "convertarr_app" / "new.py").exists())
         self.assertFalse((self.v10 / "convertarr_app" / "old.py").exists())
-        self.assertEqual((self.v10 / "convertarr_app" / "static" / "app.css").read_text(), "new-css")
+        self.assertEqual((self.v10 / "convertarr_app" / "static" / "app.css").read_text(encoding="utf-8"), "new-css")
         self.assertFalse((self.v10 / ".update-staging").exists(), "no temp residue")
         self.assertEqual(len(ops.started), 1)
         reg = regmod.read_registration(self.reg)
@@ -208,7 +208,7 @@ class UpdaterTest(unittest.TestCase):
         ops = FakeOps(parse_rc=1)
         code = upmod.run_update(self.install, self.payload, ops, self.reg, self.log)
         self.assertEqual(code, 1)
-        self.assertEqual((self.install / "Encode-Automation.ps1").read_text(),
+        self.assertEqual((self.install / "Encode-Automation.ps1").read_text(encoding="utf-8"),
                          self.script_text)
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"OLD-EXE")
         self.assertTrue((self.v10 / "convertarr_app" / "old.py").exists())
@@ -218,12 +218,12 @@ class UpdaterTest(unittest.TestCase):
         ops = FakeOps(http_sequence=(None,))
         code = upmod.run_update(self.install, self.payload, ops, self.reg, self.log)
         self.assertEqual(code, 1)
-        self.assertEqual((self.install / "Encode-Automation.ps1").read_text(),
+        self.assertEqual((self.install / "Encode-Automation.ps1").read_text(encoding="utf-8"),
                          self.script_text)
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"OLD-EXE")
 
     def test_already_current_refreshes_registration(self):
-        patches = json.loads((self.payload / "patches.json").read_text())["patches"]
+        patches = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))["patches"]
         (self.install / "Encode-Automation.ps1").write_text(
             upmod.apply_patches(self.script_text, patches), encoding="utf-8")
         ops = FakeOps()

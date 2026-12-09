@@ -42,7 +42,7 @@ class GrandfatheredCompliance(Patch8Base):
     def write_state(self, placements, processed):
         (self.install / "state.json").write_text(json.dumps(
             {"Processed": processed, "Placements": placements,
-             "Retries": []}))
+             "Retries": []}), encoding="utf-8")
         self.reader = StateReader(self.config)
 
     def grandfathered(self):
@@ -83,7 +83,7 @@ class GrandfatheredCompliance(Patch8Base):
         # the grandfathered Processed record still stands.
         self.assertFalse(
             (self.install / "requeue-requests.json").exists())
-        state = json.loads((self.install / "state.json").read_text())
+        state = json.loads((self.install / "state.json").read_text(encoding="utf-8"))
         self.assertEqual(len(state["Processed"]), 1)
 
     def test_census_counts_grandfathered_as_foreign(self):
@@ -109,7 +109,7 @@ class FirstRunForeignReview(Patch8Base):
     def write_state(self, placements, processed):
         (self.install / "state.json").write_text(json.dumps(
             {"Processed": processed, "Placements": placements,
-             "Retries": []}))
+             "Retries": []}), encoding="utf-8")
         self.reader = StateReader(self.config)
 
     def seed(self):

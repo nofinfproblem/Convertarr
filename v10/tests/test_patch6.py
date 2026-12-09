@@ -20,6 +20,7 @@ import http.client
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -103,6 +104,7 @@ class StubArr6:
         self.httpd.shutdown()
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") is not None, "ffmpeg required")
 class Patch6Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -178,7 +180,7 @@ class Patch6Test(unittest.TestCase):
         })
         cfg = {"ConfigVersion": 1, "Settings": settings,
                "Secrets": {k: protect_secret("test-key") for k in SECRET_NAMES}}
-        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2))
+        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         state = {
             "Processed": [], "Retries": [], "Flagged": [],
             "CompliantSkips": [],
@@ -188,12 +190,12 @@ class Patch6Test(unittest.TestCase):
                            cls.emby_clear, cls.emby_err],
             "RetagDecisions": [], "RetagAlerts": [],
         }
-        (cls.install / "state.json").write_text(json.dumps(state, indent=2))
-        (cls.install / "pending-retag.json").write_text("[]")
-        (cls.install / "retag-decisions.json").write_text("[]")
+        (cls.install / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+        (cls.install / "pending-retag.json").write_text("[]", encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
         (cls.install / "encode-automation.log").write_text(
-            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.3.0\n")
-        (cls.install / "handbrake-last-run.log").write_text("")
+            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.3.0\n", encoding="utf-8")
+        (cls.install / "handbrake-last-run.log").write_text("", encoding="utf-8")
 
         supervisor = EncoderSupervisor(
             cls.install, command_override=[sys.executable, "-c", "import time; time.sleep(60)"])
@@ -201,9 +203,9 @@ class Patch6Test(unittest.TestCase):
         # the one-time attention reset already fired.
         _as = cls.install / "v10" / "app_state.json"
         _as.parent.mkdir(parents=True, exist_ok=True)
-        _d = json.loads(_as.read_text()) if _as.exists() else {}
+        _d = json.loads(_as.read_text(encoding="utf-8")) if _as.exists() else {}
         _d["attention_reset_patch14"] = "10.11.0"
-        _as.write_text(json.dumps(_d))
+        _as.write_text(json.dumps(_d), encoding="utf-8")
         cls.app = ConvertarrApp(cls.install, supervisor=supervisor)
         cls.httpd = serve(cls.app, host="127.0.0.1", port=0)
         cls.port = cls.httpd.server_address[1]
@@ -280,7 +282,7 @@ class Patch6Test(unittest.TestCase):
             "UpdatedAt": (now - timedelta(seconds=age_seconds)).isoformat(),
         }
         target = self.install / "encoding-progress.json"
-        target.write_text(json.dumps(payload, indent=2))
+        target.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         if age_seconds:
             old = time.time() - age_seconds
             os.utime(target, (old, old))
@@ -319,7 +321,7 @@ class Patch6Test(unittest.TestCase):
         status, login, _, _ = self.req("GET", "/login", cookie=False)
         self.assertIn("/static/app.css?v=20261209a", login)
         version_txt = (Path(__file__).resolve().parent.parent
-                       / "version.txt").read_text()
+                       / "version.txt").read_text(encoding="utf-8")
         self.assertIn("10.12.0.0", version_txt)
         self.assertEqual(templates.VERSION, "10.12.0")
 
@@ -434,12 +436,12 @@ class Patch6Test(unittest.TestCase):
                  "Status": "Queued"},
             ],
         }
-        (self.install / "queue.json").write_text(json.dumps(snap, indent=2))
+        (self.install / "queue.json").write_text(json.dumps(snap, indent=2), encoding="utf-8")
         decisions = [{"Path": str(self.decided_a), "DecidedAt": "2026-12-07T16:01:00",
                       "Via": "Y"},
                      {"Path": str(self.decided_b), "DecidedAt": "2026-12-07T16:02:00",
                       "Via": "A"}]
-        (self.install / "retag-decisions.json").write_text(json.dumps(decisions, indent=2))
+        (self.install / "retag-decisions.json").write_text(json.dumps(decisions, indent=2), encoding="utf-8")
         self.app.reader.invalidate()
         up = self.app.reader.up_next()
         names = [u["name"] for u in up]
@@ -455,7 +457,7 @@ class Patch6Test(unittest.TestCase):
         self.assertIn(f"· {len(up)} file(s)", page)
         self.assertIn(self.decided_a.name, page)
         (self.install / "queue.json").unlink()
-        (self.install / "retag-decisions.json").write_text("[]")
+        (self.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
         self.app.reader.invalidate()
 
     # -- item 6: Now Encoding liveness ------------------------------------------
@@ -473,9 +475,9 @@ class Patch6Test(unittest.TestCase):
         # log fallback must not resurrect a finished encode.
         now_local = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         (self.install / "encode-automation.log").write_text(
-            f"[{now_local}] [INFO] HandBrake starting: -i \"{self.queue_b}\" -o \"x.tmp\"\n")
+            f"[{now_local}] [INFO] HandBrake starting: -i \"{self.queue_b}\" -o \"x.tmp\"\n", encoding="utf-8")
         (self.install / "handbrake-last-run.log").write_text(
-            "Encoding: task 1 of 1, 10.0 % (100.00 fps, avg 90.00 fps, ETA 00h01m00s)\n")
+            "Encoding: task 1 of 1, 10.0 % (100.00 fps, avg 90.00 fps, ETA 00h01m00s)\n", encoding="utf-8")
         self.write_progress(self.queue_a, percent=42.5, age_seconds=600)
         status, body, _, _ = self.req("GET", "/api/status")
         data = json.loads(body)
@@ -490,8 +492,8 @@ class Patch6Test(unittest.TestCase):
         self.assertEqual(data["now_encoding"]["name"], self.queue_b.name)
         # Restore quiet logs.
         (self.install / "encode-automation.log").write_text(
-            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.3.0\n")
-        (self.install / "handbrake-last-run.log").write_text("")
+            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.3.0\n", encoding="utf-8")
+        (self.install / "handbrake-last-run.log").write_text("", encoding="utf-8")
         self.app.reader.invalidate()
 
     # -- item 7: Up Next excludes the encoding file ------------------------------
@@ -505,7 +507,7 @@ class Patch6Test(unittest.TestCase):
                  "Tier": "Priority", "Decided": False, "Status": "Queued"}
                 for q in (self.queue_a, self.queue_b, self.queue_c)],
         }
-        (self.install / "queue.json").write_text(json.dumps(snap, indent=2))
+        (self.install / "queue.json").write_text(json.dumps(snap, indent=2), encoding="utf-8")
         # Progress names queue_a with Windows-style separators:
         # normalized matching must still exclude it.
         self.write_progress(self.queue_a, percent=10.0,

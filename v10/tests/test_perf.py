@@ -75,23 +75,23 @@ class TestJsonCache(ReaderFixture):
     def test_mtime_change_invalidates(self):
         self.assertEqual(len(self.reader.processed()), 2000)
         before = self.reader.cache_stats()["parses"]
-        state = json.loads((self.install / "state.json").read_text())
+        state = json.loads((self.install / "state.json").read_text(encoding="utf-8"))
         state["Processed"] = state["Processed"][:7]
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
         bump_mtime(self.install / "state.json")
         self.assertEqual(len(self.reader.processed()), 7)
         self.assertEqual(self.reader.cache_stats()["parses"], before + 1)
 
     def test_pending_and_decisions_cached(self):
         pending = self.install / "pending-retag.json"
-        pending.write_text(json.dumps([{"Path": "/m/a.mkv", "Key": "k1"}]))
+        pending.write_text(json.dumps([{"Path": "/m/a.mkv", "Key": "k1"}]), encoding="utf-8")
         bump_mtime(pending)
         self.assertEqual(len(self.reader.pending_retag()), 1)
         before = self.reader.cache_stats()["parses"]
         self.reader.pending_retag()
         self.reader.pending_retag()
         self.assertEqual(self.reader.cache_stats()["parses"], before)
-        pending.write_text(json.dumps([]))
+        pending.write_text(json.dumps([]), encoding="utf-8")
         bump_mtime(pending)
         self.assertEqual(len(self.reader.pending_retag()), 0)
 

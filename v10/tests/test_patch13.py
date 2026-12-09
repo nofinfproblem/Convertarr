@@ -62,16 +62,16 @@ def write_progress13(base, percent=6.25, stamp_age=0, progress_age=2,
         "ReportingDelayed": False,
     }
     p = base.install / "encoding-progress.json"
-    p.write_text(json.dumps(payload))
+    p.write_text(json.dumps(payload), encoding="utf-8")
     os.utime(p, (now - stamp_age, now - stamp_age))
     return p
 
 
 def keep_encode_live(base):
     (base.install / "handbrake.log").write_text(
-        "Encoding: task 1 of 1, 6.25 % (47.80 fps, avg 47.80 fps, ETA 00h45m00s)\r")
+        "Encoding: task 1 of 1, 6.25 % (47.80 fps, avg 47.80 fps, ETA 00h45m00s)\r", encoding="utf-8")
     (base.install / "encode.log").write_text(
-        "[2026-12-08 14:10:45] [INFO] HandBrake starting: -i Little Italy (2018).mkv\n")
+        "[2026-12-08 14:10:45] [INFO] HandBrake starting: -i Little Italy (2018).mkv\n", encoding="utf-8")
 
 
 class ThreeCardStates(Patch8Base):
@@ -153,7 +153,7 @@ class ThreeCardStates(Patch8Base):
             "HbCpuActive": True,
         }
         p = self.install / "encoding-progress.json"
-        p.write_text(json.dumps(payload))
+        p.write_text(json.dumps(payload), encoding="utf-8")
         os.utime(p, (now, now))
         path = str(self.media / "Little Italy (2018).mkv")
         self.reader._percent_watch = (path, 22.9, time.time() - 300)

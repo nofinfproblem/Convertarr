@@ -22,6 +22,7 @@ Run: TZ=America/Phoenix python3 -m unittest discover -s tests
 """
 import http.client
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -100,6 +101,7 @@ class StubArr5:
         self.httpd.shutdown()
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") is not None, "ffmpeg required")
 class Patch5Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -174,7 +176,7 @@ class Patch5Test(unittest.TestCase):
         })
         cfg = {"ConfigVersion": 1, "Settings": settings,
                "Secrets": {k: protect_secret("test-key") for k in SECRET_NAMES}}
-        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2))
+        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         state = {
             "Processed": [], "Retries": [], "Flagged": [],
             "CompliantSkips": [],
@@ -183,12 +185,12 @@ class Patch5Test(unittest.TestCase):
                            cls.closed_replaced, cls.closed_done],
             "RetagDecisions": [], "RetagAlerts": [],
         }
-        (cls.install / "state.json").write_text(json.dumps(state, indent=2))
-        (cls.install / "pending-retag.json").write_text("[]")
-        (cls.install / "retag-decisions.json").write_text("[]")
+        (cls.install / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+        (cls.install / "pending-retag.json").write_text("[]", encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
         (cls.install / "encode-automation.log").write_text(
-            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.2.0\n")
-        (cls.install / "handbrake-last-run.log").write_text("")
+            "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.2.0\n", encoding="utf-8")
+        (cls.install / "handbrake-last-run.log").write_text("", encoding="utf-8")
 
         supervisor = EncoderSupervisor(
             cls.install, command_override=[sys.executable, "-c", "import time; time.sleep(60)"])
@@ -196,9 +198,9 @@ class Patch5Test(unittest.TestCase):
         # the one-time attention reset already fired.
         _as = cls.install / "v10" / "app_state.json"
         _as.parent.mkdir(parents=True, exist_ok=True)
-        _d = json.loads(_as.read_text()) if _as.exists() else {}
+        _d = json.loads(_as.read_text(encoding="utf-8")) if _as.exists() else {}
         _d["attention_reset_patch14"] = "10.11.0"
-        _as.write_text(json.dumps(_d))
+        _as.write_text(json.dumps(_d), encoding="utf-8")
         cls.app = ConvertarrApp(cls.install, supervisor=supervisor)
         # App closes: one before the re-conversion (must not hide
         # it), one after its placement (settles it).
@@ -424,7 +426,7 @@ class Patch5Test(unittest.TestCase):
                  "Status": "Queued"},
             ],
         }
-        (self.install / "queue.json").write_text(json.dumps(snap, indent=2))
+        (self.install / "queue.json").write_text(json.dumps(snap, indent=2), encoding="utf-8")
         self.app.reader.invalidate()
         up = self.app.reader.up_next()
         names = [u["name"] for u in up]

@@ -90,7 +90,7 @@ class LocateTest(unittest.TestCase):
     def test_registry_unrelated_folder_falls_through(self):
         unrelated = self.root / "unrelated"
         unrelated.mkdir()
-        (unrelated / "notes.txt").write_text("not an install")
+        (unrelated / "notes.txt").write_text("not an install", encoding="utf-8")
         result = self.locate(lambda: str(unrelated))
         self.assertEqual(result.source, "default-first-install")
 
@@ -125,7 +125,7 @@ class LocateTest(unittest.TestCase):
         downloads = self.root / "Downloads"
         downloads.mkdir()
         (downloads / "Encode-Automation.ps1").write_text(
-            '$ScriptVersion = "10.11.0"\n')
+            '$ScriptVersion = "10.11.0"\n', encoding="utf-8")
         (downloads / "Convertarr.exe").write_bytes(b"decoy")
         old_cwd = os.getcwd()
         os.chdir(downloads)
@@ -180,16 +180,16 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
         (self.payload / "convertarr_app").mkdir(parents=True)
         (self.payload / "Convertarr.exe").write_bytes(b"NEW-EXE")
         (self.payload / "Convertarr-Uninstall.exe").write_bytes(b"UNINSTALL-EXE")
-        (self.payload / "convertarr_app" / "new.py").write_text("new")
-        (self.payload / "version.txt").write_text("new-version")
+        (self.payload / "convertarr_app" / "new.py").write_text("new", encoding="utf-8")
+        (self.payload / "version.txt").write_text("new-version", encoding="utf-8")
         shutil.copy2(V10 / "updater_app" / "patches.json",
                      self.payload / "patches.json")
         # Shipped payload is complete (regenerated from the 10.11.0
         # master); force the placeholder state so refusal tests stay
         # meaningful. complete_payload() flips it back.
-        data = json.loads((self.payload / "patches.json").read_text())
+        data = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))
         data["payload_state"] = "placeholder-pending-encoder-master"
-        (self.payload / "patches.json").write_text(json.dumps(data))
+        (self.payload / "patches.json").write_text(json.dumps(data), encoding="utf-8")
         self.reg = FakeReg()
         self.logs = []
 
@@ -200,9 +200,9 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
         self.logs.append(str(msg))
 
     def complete_payload(self, with_encoder=False):
-        data = json.loads((self.payload / "patches.json").read_text())
+        data = json.loads((self.payload / "patches.json").read_text(encoding="utf-8"))
         data["payload_state"] = "complete"
-        (self.payload / "patches.json").write_text(json.dumps(data))
+        (self.payload / "patches.json").write_text(json.dumps(data), encoding="utf-8")
         if with_encoder:
             text = MASTER_1040.read_text(encoding="utf-8-sig")
             patched = upmod.apply_patches(text, data["patches"])
@@ -213,7 +213,7 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
         (self.v10 / "convertarr_app").mkdir(parents=True)
         shutil.copy2(MASTER_1040, self.install / "Encode-Automation.ps1")
         (self.install / "config.json").write_text(json.dumps(
-            {"Settings": {"ModeMigration": "10.12.0"}}))
+            {"Settings": {"ModeMigration": "10.12.0"}}), encoding="utf-8")
         (self.v10 / "Convertarr.exe").write_bytes(b"OLD-EXE")
 
     def test_placeholder_payload_refuses_and_changes_nothing(self):
@@ -236,7 +236,7 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
         code = upmod.run_update(self.install, self.payload, ops,
                                 self.reg, self.log, first_install=True)
         self.assertEqual(code, 0)
-        script = (self.install / "Encode-Automation.ps1").read_text()
+        script = (self.install / "Encode-Automation.ps1").read_text(encoding="utf-8")
         self.assertIn('$ScriptVersion = "10.12.0"', script)
         self.assertEqual((self.v10 / "Convertarr.exe").read_bytes(), b"NEW-EXE")
         self.assertTrue((self.v10 / "convertarr_app" / "new.py").exists())
@@ -260,7 +260,7 @@ class PayloadAndFreshInstallTest(unittest.TestCase):
         self.assertEqual(upmod.FROM_VERSION, "10.11.0")
         self.assertEqual(upmod.ENCODER_BACKUP_NAME,
                          "Encode-Automation.ps1.bak-v10110")
-        data = json.loads((V10 / "updater_app" / "patches.json").read_text())
+        data = json.loads((V10 / "updater_app" / "patches.json").read_text(encoding="utf-8"))
         self.assertEqual(data["from_version"], "10.11.0")
         self.assertEqual(data["to_version"], "10.12.0")
         master = MASTER_1040.read_text(encoding="utf-8-sig")
@@ -308,9 +308,9 @@ class GeneratorTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "fallback.ps1"
             target.write_text(
-                make_patches.PS_BEGIN + "\n" + make_patches.PS_END + "\n")
+                make_patches.PS_BEGIN + "\n" + make_patches.PS_END + "\n", encoding="utf-8")
             make_patches.rewrite_ps_fallback(target, payload)
-            text = target.read_text()
+            text = target.read_text(encoding="utf-8")
             self.assertIn("P2 $ScriptVersion", text)
             if PWSH.exists():
                 proc = subprocess.run(
@@ -373,7 +373,7 @@ class FallbackScriptTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
             self.assertIn("payload is incomplete", proc.stdout)
             self.assertIn('$ScriptVersion = "10.11.0"',
-                          (install / "Encode-Automation.ps1").read_text())
+                          (install / "Encode-Automation.ps1").read_text(encoding="utf-8"))
 
     def test_fallback_complete_payload_applies_from_downloads(self):
         if not PWSH.exists():
@@ -393,7 +393,7 @@ class FallbackScriptTest(unittest.TestCase):
                 cwd=str(downloads))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self.assertIn('$ScriptVersion = "10.12.0"',
-                          (install / "Encode-Automation.ps1").read_text())
+                          (install / "Encode-Automation.ps1").read_text(encoding="utf-8"))
             self.assertTrue(
                 (install / "Encode-Automation.ps1.bak-v10110").exists())
 

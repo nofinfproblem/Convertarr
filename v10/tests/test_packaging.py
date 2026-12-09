@@ -19,7 +19,7 @@ class PackagingTest(unittest.TestCase):
     def test_spec_compiles_and_declares_convertarr(self):
         spec = V10 / "convertarr.spec"
         py_compile.compile(str(spec), doraise=True)
-        text = spec.read_text()
+        text = spec.read_text(encoding="utf-8")
         self.assertIn('name="Convertarr"', text)
         self.assertIn("console=False", text)          # windowed, no console
         self.assertIn("icon.ico", text)
@@ -38,7 +38,7 @@ class PackagingTest(unittest.TestCase):
         py_compile.compile(str(V10 / "convertarr_entry.py"), doraise=True)
 
     def test_version_resource(self):
-        text = (V10 / "version.txt").read_text()
+        text = (V10 / "version.txt").read_text(encoding="utf-8")
         for needle in ("VSVersionInfo", "ProductName', 'Convertarr",
                        "FileDescription', 'Convertarr",
                        "CompanyName', 'Convertarr",
@@ -49,10 +49,20 @@ class PackagingTest(unittest.TestCase):
             from PyInstaller.utils.win32.versioninfo import load_version_info_from_text_file
             info = load_version_info_from_text_file(str(V10 / "version.txt"))
             strings = {}
-            for kid in info.kids:
-                for table in getattr(kid, "kids", []):
-                    for entry in getattr(table, "kids", []):
-                        strings[entry.name] = entry.val
+
+            def collect(node):
+                # PyInstaller's tree mixes StringStruct nodes with
+                # VarStruct values (e.g. Translation [1033, 1200]
+                # arrives as bare ints); collect only real
+                # name->string entries and walk everything else.
+                name = getattr(node, "name", None)
+                val = getattr(node, "val", None)
+                if isinstance(name, str) and isinstance(val, str):
+                    strings[name] = val
+                for child in getattr(node, "kids", None) or []:
+                    collect(child)
+
+            collect(info)
         except ImportError:
             # PyInstaller's parser needs win32api (Windows-only). Its text
             # format is Python evaluated with these constructors in scope,
@@ -75,7 +85,9 @@ class PackagingTest(unittest.TestCase):
             }
             exec(compile(text, "version.txt", "eval"), ns)  # noqa: S102 - our own file
         self.assertEqual(strings.get("ProductName"), "Convertarr")
+        self.assertEqual(strings.get("CompanyName"), "Convertarr")
         self.assertEqual(strings.get("FileVersion"), "10.12.0.0")
+        self.assertEqual(strings.get("ProductVersion"), "10.12.0.0")
         self.assertEqual(strings.get("OriginalFilename"), "Convertarr.exe")
 
     def test_icon_is_multi_size_ico(self):
@@ -85,9 +97,9 @@ class PackagingTest(unittest.TestCase):
             from PIL import Image
         except ImportError:
             self.skipTest("Pillow not installed in this environment")
-        im = Image.open(V10 / "icon.ico")
-        self.assertEqual(im.format, "ICO")
-        sizes = set(im.info.get("sizes") or [])
+        with Image.open(V10 / "icon.ico") as im:
+            self.assertEqual(im.format, "ICO")
+            sizes = set(im.info.get("sizes") or [])
         self.assertIn((256, 256), sizes)
         self.assertIn((16, 16), sizes)
 
@@ -100,7 +112,7 @@ class PackagingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fake_static = Path(tmp) / "convertarr_app" / "static"
             fake_static.mkdir(parents=True)
-            (fake_static / "app.css").write_text("/* frozen */")
+            (fake_static / "app.css").write_text("/* frozen */", encoding="utf-8")
             old = getattr(sys, "_MEIPASS", None)
             sys._MEIPASS = tmp
             try:
@@ -126,7 +138,7 @@ class PackagingTest(unittest.TestCase):
             try:
                 self.assertEqual(resources.default_install_dir(), install.resolve())
                 # exe directly in the install dir wins
-                (install / "config.json").write_text("{}")
+                (install / "config.json").write_text("{}", encoding="utf-8")
                 sys.executable = str(install / "Convertarr.exe")
                 self.assertEqual(resources.default_install_dir(), install.resolve())
             finally:

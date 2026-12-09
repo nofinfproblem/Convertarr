@@ -220,7 +220,7 @@ class FirstRunReset(Patch8Base):
 
     def test_reset_route_registered(self):
         src = (Path(__file__).resolve().parent.parent
-               / "convertarr_app" / "server.py").read_text()
+               / "convertarr_app" / "server.py").read_text(encoding="utf-8")
         self.assertIn('path == "/compliance/reset-setup"', src)
 
     def test_version(self):

@@ -1,6 +1,7 @@
 """Phase 1 sandbox tests: real HTTP server + fixture install dir + stub *arr APIs."""
 import http.client
 import json
+import shutil
 import os
 import subprocess
 import sys
@@ -89,6 +90,7 @@ class StubArr:
         self.httpd.shutdown()
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") is not None, "ffmpeg required")
 class Phase1Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -123,7 +125,7 @@ class Phase1Test(unittest.TestCase):
         })
         cfg = {"ConfigVersion": 1, "Settings": settings,
                "Secrets": {k: protect_secret("test-key") for k in SECRET_NAMES}}
-        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2))
+        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         state = {
             "Processed": [{"Key": "k0", "Path": str(cls.converted), "OutputPath": str(cls.converted),
                            "ProcessedAt": "2026-12-07T09:00:00"}],
@@ -146,26 +148,26 @@ class Phase1Test(unittest.TestCase):
             ],
             "RetagDecisions": [], "RetagAlerts": [],
         }
-        (cls.install / "state.json").write_text(json.dumps(state, indent=2))
+        (cls.install / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
         (cls.install / "pending-retag.json").write_text(json.dumps([
             {"Path": str(cls.pending_file), "Key": "kp1", "AddedAt": "2026-12-07T09:00:00"},
             {"Path": str(cls.pending2), "Key": "kp2", "AddedAt": "2026-12-07T09:00:00"},
-        ]))
-        (cls.install / "retag-decisions.json").write_text("[]")
+        ]), encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
         (cls.install / "encode-automation.log").write_text(
             "[2026-12-07 10:00:00] [INFO] Convertarr version: 9.0.11 (2026-12-07)\n"
             f"[2026-12-07 10:01:00] [INFO] Processing: {cls.orig} (897.3 MB)\n"
-            f'[2026-12-07 10:01:01] [INFO] HandBrake starting: -i "{cls.orig}" -o "temp.tmp" --format av_mp4\n')
-        (cls.install / "handbrake-last-run.log").write_text("Encoding: task 1 of 1, 42.5 %\n")
+            f'[2026-12-07 10:01:01] [INFO] HandBrake starting: -i "{cls.orig}" -o "temp.tmp" --format av_mp4\n', encoding="utf-8")
+        (cls.install / "handbrake-last-run.log").write_text("Encoding: task 1 of 1, 42.5 %\n", encoding="utf-8")
 
         supervisor = EncoderSupervisor(cls.install, command_override=[sys.executable, "-c", "import time; time.sleep(60)"])
         # Patch 14: fixtures model a post-reset install;
         # the one-time attention reset already fired.
         _as = cls.install / "v10" / "app_state.json"
         _as.parent.mkdir(parents=True, exist_ok=True)
-        _d = json.loads(_as.read_text()) if _as.exists() else {}
+        _d = json.loads(_as.read_text(encoding="utf-8")) if _as.exists() else {}
         _d["attention_reset_patch14"] = "10.11.0"
-        _as.write_text(json.dumps(_d))
+        _as.write_text(json.dumps(_d), encoding="utf-8")
         cls.app = ConvertarrApp(cls.install, supervisor=supervisor)
         cls.httpd = serve(cls.app, host="127.0.0.1", port=0)
         cls.port = cls.httpd.server_address[1]
@@ -257,26 +259,26 @@ class Phase1Test(unittest.TestCase):
         status, _, _, _ = self.req("POST", "/attention/retag",
                                    {"csrf": csrf, "path": str(self.pending_file), "answer": "Q"})
         self.assertEqual(status, 303)
-        pending = json.loads((self.install / "pending-retag.json").read_text())
+        pending = json.loads((self.install / "pending-retag.json").read_text(encoding="utf-8"))
         self.assertEqual(len(pending), 2)
         # Y writes decision Via Y and removes that pending entry
         self.req("POST", "/attention/retag", {"csrf": csrf, "path": str(self.pending_file), "answer": "Y"})
-        decisions = json.loads((self.install / "retag-decisions.json").read_text())
+        decisions = json.loads((self.install / "retag-decisions.json").read_text(encoding="utf-8"))
         self.assertEqual(len(decisions), 1)
         self.assertEqual(decisions[0]["Via"], "Y")
         self.assertEqual(decisions[0]["Path"], str(self.pending_file))
-        pending = json.loads((self.install / "pending-retag.json").read_text())
+        pending = json.loads((self.install / "pending-retag.json").read_text(encoding="utf-8"))
         self.assertEqual(len(pending), 1)
         # N moves to declined
         self.req("POST", "/attention/retag", {"csrf": csrf, "path": str(self.pending2), "answer": "N"})
-        declined = json.loads((self.install / "declined-retag.json").read_text())
+        declined = json.loads((self.install / "declined-retag.json").read_text(encoding="utf-8"))
         self.assertEqual(len(declined), 1)
         self.assertEqual(declined[0]["Key"], "kp2")
-        pending = json.loads((self.install / "pending-retag.json").read_text())
+        pending = json.loads((self.install / "pending-retag.json").read_text(encoding="utf-8"))
         self.assertEqual(len(pending), 0)
         # flagged convert-anyway writes ignore list
         self.req("POST", "/attention/flagged-convert", {"csrf": csrf, "path": str(self.flagged_file)})
-        ignore = json.loads((self.install / "ignore-list.json").read_text())
+        ignore = json.loads((self.install / "ignore-list.json").read_text(encoding="utf-8"))
         self.assertEqual(ignore[0]["Mode"], "convert")
         # queue-blocked row present
         status, body, _, _ = self.req("GET", "/attention")
@@ -296,7 +298,7 @@ class Phase1Test(unittest.TestCase):
         posts = [c for c in self.stub.calls if c[0] == "POST"]
         self.assertTrue(any(c[2].get("name") == "RescanSeries" for c in posts))
         # state.json untouched by the GUI
-        state = json.loads((self.install / "state.json").read_text())
+        state = json.loads((self.install / "state.json").read_text(encoding="utf-8"))
         self.assertEqual(len(state["Placements"]), 2)
 
     def test_05_config_round_trip_and_poster(self):
@@ -307,7 +309,7 @@ class Phase1Test(unittest.TestCase):
         self.req("POST", "/config/save", {
             "csrf": csrf, "section": "Conversion Profiles", "s_VideoQuality": "23", "s_KeepSurroundTrack": "1",
             "secret_SonarrApiKey": "new-secret-value"})
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["Settings"]["VideoQuality"], 23)
         self.assertTrue(cfg["Settings"]["NotifyRetagImmediate"])  # other sections untouched
         self.assertNotIn("new-secret-value", json.dumps(cfg))  # stored encrypted/stubbed, never plain

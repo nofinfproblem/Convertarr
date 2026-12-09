@@ -10,6 +10,7 @@ Run: TZ=America/Phoenix python3 -m unittest discover -s tests
 import http.client
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -122,6 +123,7 @@ class StubArr4:
         self.httpd.shutdown()
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") is not None, "ffmpeg required")
 class Patch4Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -166,7 +168,7 @@ class Patch4Test(unittest.TestCase):
         })
         cfg = {"ConfigVersion": 1, "Settings": settings,
                "Secrets": {k: protect_secret("test-key") for k in SECRET_NAMES}}
-        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2))
+        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         state = {
             "Processed": [
                 {"Key": "k1", "Path": str(cls.media / "Popeye - S1955E01 - Shuteye Popeye.mp4"),
@@ -177,20 +179,20 @@ class Patch4Test(unittest.TestCase):
             "Placements": [cls.bg],
             "RetagDecisions": [], "RetagAlerts": [],
         }
-        (cls.install / "state.json").write_text(json.dumps(state, indent=2))
+        (cls.install / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
         (cls.install / "pending-retag.json").write_text(json.dumps([
             {"Path": str(cls.pending), "Key": "kp1", "AddedAt": "2026-12-07T13:30:00"},
-        ]))
+        ]), encoding="utf-8")
         (cls.install / "retag-decisions.json").write_text(json.dumps([
             {"Path": str(cls.decided_file), "DecidedAt": "2026-12-07T15:00:00",
              "Via": "gui"},
-        ]))
+        ]), encoding="utf-8")
         (cls.install / "encode-automation.log").write_text(
             "[2026-12-07 15:00:00] [INFO] Convertarr version: 10.2.0\n"
             f"[2026-12-07 15:00:01] [INFO] Processing: {cls.encoding_now} (238.8 MB)\n"
-            f'[2026-12-07 15:00:02] [INFO] HandBrake starting: -i "{cls.encoding_now}" -o "temp.tmp" --format av_mp4\n')
+            f'[2026-12-07 15:00:02] [INFO] HandBrake starting: -i "{cls.encoding_now}" -o "temp.tmp" --format av_mp4\n', encoding="utf-8")
         (cls.install / "handbrake-last-run.log").write_text(
-            "Encoding: task 1 of 1, 10.00 % (512.34 fps, avg 400.00 fps, ETA 00h 01m 00s)\n")
+            "Encoding: task 1 of 1, 10.00 % (512.34 fps, avg 400.00 fps, ETA 00h 01m 00s)\n", encoding="utf-8")
 
         supervisor = EncoderSupervisor(
             cls.install, command_override=[sys.executable, "-c", "import time; time.sleep(60)"])
@@ -231,13 +233,13 @@ class Patch4Test(unittest.TestCase):
         if live_encode:
             # Keep the HandBrake log fresh so now-encoding liveness holds.
             (self.install / "handbrake-last-run.log").write_text(
-                "Encoding: task 1 of 1, 10.00 % (512.34 fps, avg 400.00 fps, ETA 00h 01m 00s)\n")
+                "Encoding: task 1 of 1, 10.00 % (512.34 fps, avg 400.00 fps, ETA 00h 01m 00s)\n", encoding="utf-8")
         snap = {
             "UpdatedAt": updated_at or datetime.now(timezone.utc).isoformat(),
             "BatchStartedAt": "2026-12-07T15:00:00",
             "Entries": entries,
         }
-        (self.install / "queue.json").write_text(json.dumps(snap, indent=2))
+        (self.install / "queue.json").write_text(json.dumps(snap, indent=2), encoding="utf-8")
         self.app.reader.invalidate()
 
     # -- setup ---------------------------------------------------------------
@@ -343,7 +345,7 @@ class Patch4Test(unittest.TestCase):
         old = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
         # No file encoding: a Batch complete line after the HandBrake
         # start clears now-encoding, so the stale branch applies.
-        with (self.install / "encode-automation.log").open("a") as fh:
+        with (self.install / "encode-automation.log").open("a", encoding="utf-8") as fh:
             fh.write("[2026-12-07 15:30:00] [INFO] Batch complete: 1 file(s) - 1 converted, 1 placed\n")
         self.write_snapshot([
             {"Path": str(self.e02), "Name": self.e02.name,

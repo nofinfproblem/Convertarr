@@ -32,10 +32,26 @@ jobs:
           pip install -r v10/requirements.txt
           pip install pyinstaller
 
+      - name: Install ffmpeg (test fixtures + subtitle standardization)
+        uses: FedericoCarboni/setup-ffmpeg@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify ffmpeg/ffprobe
+        run: |
+          ffmpeg -version
+          ffprobe -version
+
       - name: Run Python test suite
         working-directory: v10
         env:
           TZ: America/Phoenix
+          # GitHub Windows runners do not reliably provide a loaded
+          # per-user DPAPI profile; the bulk of the suite uses the
+          # documented stub seam. tests/test_dpapi.py still attempts
+          # the real DPAPI round-trip and skips only if DPAPI is
+          # genuinely unavailable on the runner.
+          CONVERTARR_TEST_DPAPI_STUB: "1"
         run: python -m unittest discover -s tests
 
       - name: Run PowerShell encoder harness

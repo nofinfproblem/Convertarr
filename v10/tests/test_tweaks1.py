@@ -107,7 +107,7 @@ class Tweaks1Test(unittest.TestCase):
         })
         cfg = {"ConfigVersion": 1, "Settings": settings,
                "Secrets": {k: protect_secret("test-key") for k in SECRET_NAMES}}
-        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2))
+        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         state = {
             "Processed": [], "Retries": [], "Flagged": [], "CompliantSkips": [],
             "Placements": [
@@ -119,13 +119,13 @@ class Tweaks1Test(unittest.TestCase):
             ],
             "RetagDecisions": [], "RetagAlerts": [],
         }
-        (cls.install / "state.json").write_text(json.dumps(state, indent=2))
+        (cls.install / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
         (cls.install / "pending-retag.json").write_text(json.dumps([
             {"Path": str(cls.pending_file), "Key": "kp1", "AddedAt": "2026-12-07T09:00:00"},
-        ]))
-        (cls.install / "retag-decisions.json").write_text("[]")
-        (cls.install / "encode-automation.log").write_text("[2026-12-07 10:00:00] [INFO] boot\n")
-        (cls.install / "handbrake-last-run.log").write_text("")
+        ]), encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
+        (cls.install / "encode-automation.log").write_text("[2026-12-07 10:00:00] [INFO] boot\n", encoding="utf-8")
+        (cls.install / "handbrake-last-run.log").write_text("", encoding="utf-8")
 
         supervisor = EncoderSupervisor(cls.install, command_override=[sys.executable, "-c", "import time; time.sleep(60)"])
         cls.app = ConvertarrApp(cls.install, supervisor=supervisor)
@@ -271,7 +271,7 @@ class Tweaks1Test(unittest.TestCase):
         self.assertEqual(status, 303)
         status, body, _, _ = self.follow(loc)
         self.assertIn("Convert only needs an Output Folder", body)
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["Settings"]["Mode"], "Replace")  # nothing saved (batch-3 default)
 
     def test_09_convert_only_saves(self):
@@ -283,7 +283,7 @@ class Tweaks1Test(unittest.TestCase):
         self.assertEqual(status, 303)
         status, body, _, _ = self.follow(loc)
         self.assertIn("Config saved", body)
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["Settings"]["Mode"], "Converted")
         self.assertEqual(cfg["Settings"]["OutputFolder"], out_dir)
         # Dropdown now renders Convert only selected + output field visible.
@@ -295,7 +295,7 @@ class Tweaks1Test(unittest.TestCase):
         self.req("POST", "/config/save", {
             "csrf": csrf, "section": "General",
             "s_Mode": "Place", "s_OutputFolder": out_dir})
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["Settings"]["Mode"], "Place")
 
     def test_10_invalid_mode_rejected(self):
@@ -304,7 +304,7 @@ class Tweaks1Test(unittest.TestCase):
             "csrf": csrf, "section": "General", "s_Mode": "Bogus"})
         status, body, _, _ = self.follow(loc)
         self.assertIn("Mode not saved", body)
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["Settings"]["Mode"], "Place")
 
     # -- item 4: labels + help --------------------------------------------------
@@ -328,7 +328,7 @@ class Tweaks1Test(unittest.TestCase):
         # Section names with spaces/& are URL-quoted so the link works.
         self.assertIn("/config?section=Quality%20Gate%20%26%20Replace", body)
         css = (Path(__file__).resolve().parent.parent
-               / "convertarr_app" / "static" / "app.css").read_text()
+               / "convertarr_app" / "static" / "app.css").read_text(encoding="utf-8")
         self.assertIn(".cfg-nav a.active{background:var(--violet-dim);color:#fff}", css)
         self.assertIn(".nav a.active{background:var(--violet-dim);color:#fff}", css)
 

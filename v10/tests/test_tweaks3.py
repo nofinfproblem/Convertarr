@@ -8,6 +8,7 @@ Run: TZ=America/Phoenix python3 -m unittest discover -s tests
 import http.client
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -116,6 +117,7 @@ class StubArr:
         self.httpd.shutdown()
 
 
+@unittest.skipUnless(shutil.which("ffmpeg") is not None, "ffmpeg required")
 class Tweaks3Test(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -173,7 +175,7 @@ class Tweaks3Test(unittest.TestCase):
         })
         cfg = {"ConfigVersion": 1, "Settings": settings,
                "Secrets": {k: protect_secret("test-key") for k in SECRET_NAMES}}
-        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2))
+        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         state = {
             "Processed": [
                 {"Key": "k0", "Path": str(cls.encoding_now),
@@ -187,18 +189,18 @@ class Tweaks3Test(unittest.TestCase):
             "Placements": [cls.bg1, cls.bg2, cls.bg3, cls.manual],
             "RetagDecisions": [], "RetagAlerts": [],
         }
-        (cls.install / "state.json").write_text(json.dumps(state, indent=2))
+        (cls.install / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
         (cls.install / "pending-retag.json").write_text(json.dumps([
             {"Path": str(cls.pending1), "Key": "kp1", "AddedAt": "2026-12-07T13:30:00"},
             {"Path": str(cls.pending2), "Key": "kp2", "AddedAt": "2026-12-07T13:30:00"},
-        ]))
-        (cls.install / "retag-decisions.json").write_text("[]")
+        ]), encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
         (cls.install / "encode-automation.log").write_text(
             "[2026-12-07 13:27:48] [INFO] Convertarr version: 9.0.13 (2026-12-07)\n"
             f"[2026-12-07 13:27:48] [INFO] Processing: {cls.encoding_now} (1142.0 MB)\n"
-            f'[2026-12-07 13:27:49] [INFO] HandBrake starting: -i "{cls.encoding_now}" -o "temp.tmp" --format av_mp4\n')
+            f'[2026-12-07 13:27:49] [INFO] HandBrake starting: -i "{cls.encoding_now}" -o "temp.tmp" --format av_mp4\n', encoding="utf-8")
         (cls.install / "handbrake-last-run.log").write_text(
-            "Encoding: task 1 of 1, 42.50 % (512.34 fps, avg 400.00 fps, ETA 00h 03m 12s)\n")
+            "Encoding: task 1 of 1, 42.50 % (512.34 fps, avg 400.00 fps, ETA 00h 03m 12s)\n", encoding="utf-8")
 
         supervisor = EncoderSupervisor(
             cls.install, command_override=[sys.executable, "-c", "import time; time.sleep(60)"])
@@ -206,9 +208,9 @@ class Tweaks3Test(unittest.TestCase):
         # the one-time attention reset already fired.
         _as = cls.install / "v10" / "app_state.json"
         _as.parent.mkdir(parents=True, exist_ok=True)
-        _d = json.loads(_as.read_text()) if _as.exists() else {}
+        _d = json.loads(_as.read_text(encoding="utf-8")) if _as.exists() else {}
         _d["attention_reset_patch14"] = "10.11.0"
-        _as.write_text(json.dumps(_d))
+        _as.write_text(json.dumps(_d), encoding="utf-8")
         cls.app = ConvertarrApp(cls.install, supervisor=supervisor)
         cls.httpd = serve(cls.app, host="127.0.0.1", port=0)
         cls.port = cls.httpd.server_address[1]
@@ -320,7 +322,7 @@ class Tweaks3Test(unittest.TestCase):
         # Below-gate selected: original DELETED (not merely unmonitored).
         self.assertFalse(Path(self.bg1["OriginalPath"]).exists())
         # Retag selected: decision recorded, row cleared.
-        decisions = json.loads((self.install / "retag-decisions.json").read_text())
+        decisions = json.loads((self.install / "retag-decisions.json").read_text(encoding="utf-8"))
         self.assertIn(str(self.pending2), [d["Path"] for d in decisions])
         att = self.attention()
         self.assertNotIn(self.bg1["OriginalPath"],
@@ -372,7 +374,7 @@ class Tweaks3Test(unittest.TestCase):
         self.assertIn('id="eta-countdown" data-eta-seconds="192"', body)
         self.assertIn(">3:12</span>", body)
         # No ETA in the log yet -> TBD.
-        (self.install / "handbrake-last-run.log").write_text("Encoding: task 1 of 1, 1.00 %\n")
+        (self.install / "handbrake-last-run.log").write_text("Encoding: task 1 of 1, 1.00 %\n", encoding="utf-8")
         status, body, _, _ = self.req("GET", "/api/status")
         data = json.loads(body)
         self.assertIsNone(data["now_encoding"]["eta_seconds"])
@@ -380,7 +382,7 @@ class Tweaks3Test(unittest.TestCase):
         self.assertIn(">TBD</span>", body)
         # Restore for later tests.
         (self.install / "handbrake-last-run.log").write_text(
-            "Encoding: task 1 of 1, 42.50 % (512.34 fps, avg 400.00 fps, ETA 00h 03m 12s)\n")
+            "Encoding: task 1 of 1, 42.50 % (512.34 fps, avg 400.00 fps, ETA 00h 03m 12s)\n", encoding="utf-8")
 
     # -- item 12: posters -----------------------------------------------------------
     def test_08_poster_mediacover_fallback_and_header(self):
@@ -395,7 +397,7 @@ class Tweaks3Test(unittest.TestCase):
         # Unknown id: placeholder + debug log line; failure cache capped at 120s.
         status, data, _, _ = self.req("GET", "/poster/sonarr/4242", raw=True)
         self.assertEqual(status, 200)
-        debug = (self.install / "v10" / "poster-debug.log").read_text()
+        debug = (self.install / "v10" / "poster-debug.log").read_text(encoding="utf-8")
         self.assertIn("[POSTER]", debug)
         from convertarr_app import arr_client
         self.assertLessEqual(arr_client.POSTER_RETRY_SECONDS, 120.0)
@@ -455,7 +457,7 @@ class Tweaks3Test(unittest.TestCase):
             "s_OutputFolder": str(self.install / "converted-out")})
         status, body, _, _ = self.req("GET", loc)
         self.assertIn("Config saved", body)
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["Settings"]["Mode"], "Place")
         csrf = self.csrf("/config?section=General")
         status, _, _, loc = self.req("POST", "/config/save", {
@@ -463,7 +465,7 @@ class Tweaks3Test(unittest.TestCase):
             "s_OutputFolder": "  "})
         status, body, _, _ = self.req("GET", loc)
         self.assertIn("be blank — Convert only writes there", body)
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["Settings"]["Mode"], "Place")
 
     # -- item 14: Ombi ---------------------------------------------------------------------
@@ -588,7 +590,7 @@ class Tweaks3Test(unittest.TestCase):
             self.assertTrue(keep.exists())
             self.assertTrue((self.install / "config.json").exists())
             self.assertTrue((self.install / "state.json").exists())
-            log = (self.install / "v10" / "app-actions.log").read_text()
+            log = (self.install / "v10" / "app-actions.log").read_text(encoding="utf-8")
             self.assertIn("Startup cleanup", log)
         finally:
             sup.stop()

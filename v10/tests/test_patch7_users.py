@@ -75,7 +75,7 @@ class AuthUsersTest(unittest.TestCase):
         self.assertNotIn("password_hash", blob)
         self.assertNotIn("salt", blob)
         self.assertNotIn(VIEWER_PW, blob)
-        raw = Path(self.tmp.name, "app_state.json").read_text()
+        raw = Path(self.tmp.name, "app_state.json").read_text(encoding="utf-8")
         self.assertNotIn(VIEWER_PW, raw)
         self.assertNotIn(ADMIN_PW, raw)
 
@@ -159,18 +159,18 @@ class ViewerHttpTest(unittest.TestCase):
             "EmbyUrl": "http://127.0.0.1:9",
         })
         (cls.install / "config.json").write_text(json.dumps(
-            {"ConfigVersion": 1, "Settings": settings, "Secrets": {}}, indent=2))
+            {"ConfigVersion": 1, "Settings": settings, "Secrets": {}}, indent=2), encoding="utf-8")
         (cls.install / "state.json").write_text(json.dumps(
             {"Processed": [], "Retries": [], "Flagged": [],
              "CompliantSkips": [], "Placements": [],
-             "RetagDecisions": [], "RetagAlerts": []}))
+             "RetagDecisions": [], "RetagAlerts": []}), encoding="utf-8")
         (cls.install / "pending-retag.json").write_text(json.dumps(
             [{"Path": str(cls.pending_file), "Key": "kp1",
-              "AddedAt": "2026-12-07T09:00:00"}]))
-        (cls.install / "retag-decisions.json").write_text("[]")
+              "AddedAt": "2026-12-07T09:00:00"}]), encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
         (cls.install / "encode-automation.log").write_text(
-            "[2026-12-07 10:00:00] [INFO] Convertarr version: 10.4.0\n")
-        (cls.install / "handbrake-last-run.log").write_text("Encoding: 10 %\n")
+            "[2026-12-07 10:00:00] [INFO] Convertarr version: 10.4.0\n", encoding="utf-8")
+        (cls.install / "handbrake-last-run.log").write_text("Encoding: 10 %\n", encoding="utf-8")
         supervisor = EncoderSupervisor(
             cls.install, command_override=[sys.executable, "-c",
                                            "import time; time.sleep(60)"])
@@ -310,7 +310,7 @@ class ViewerHttpTest(unittest.TestCase):
             self.assertEqual(status, 403, path)
             self.assertIn("Demo Mode — view only", body, path)
         # Nothing moved: no decision written, no user created.
-        decisions = json.loads((self.install / "retag-decisions.json").read_text())
+        decisions = json.loads((self.install / "retag-decisions.json").read_text(encoding="utf-8"))
         self.assertEqual(decisions, [])
         self.assertEqual([u["username"] for u in self.app.auth.list_users()],
                          ["Sister"])
@@ -413,13 +413,13 @@ class ViewerHttpTest(unittest.TestCase):
                 "Entries": [{"Path": str(queued), "Name": queued.name,
                              "SizeBytes": 10, "Tier": "", "Decided": False,
                              "Status": "Queued"}]}
-        (self.install / "queue.json").write_text(json.dumps(snap))
-        pending = json.loads((self.install / "pending-retag.json").read_text())
+        (self.install / "queue.json").write_text(json.dumps(snap), encoding="utf-8")
+        pending = json.loads((self.install / "pending-retag.json").read_text(encoding="utf-8"))
         second = self.media / "Second Prompt - S01E03.mkv"
         second.write_bytes(b"fake-mkv-3")
         pending.append({"Path": str(second), "Key": "kp2",
                         "AddedAt": "2026-12-07T22:05:00"})
-        (self.install / "pending-retag.json").write_text(json.dumps(pending))
+        (self.install / "pending-retag.json").write_text(json.dumps(pending), encoding="utf-8")
         # Next poll: Up Next and the Needs Attention count moved.
         status, body, _, _ = self.req("GET", "/api/status", cookie=cookie)
         after = json.loads(body)

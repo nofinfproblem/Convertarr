@@ -89,6 +89,15 @@ DEFAULTS = {
 
 STUB_PREFIX = "STUB-DPAPI:"
 
+# Test/CI seam: when set to "1", protect_secret uses the reversible
+# stub below even on Windows. GitHub's Windows runners do not
+# reliably provide a loaded per-user DPAPI profile, so CI sets
+# this for the bulk of the suite; tests/test_dpapi.py still
+# exercises the real DPAPI round-trip (skipping cleanly only
+# when the environment genuinely cannot do DPAPI). Production
+# never sets this variable, so shipped behavior is unchanged.
+STUB_ENV_VAR = "CONVERTARR_TEST_DPAPI_STUB"
+
 # Display fallback for keys absent from a pre-existing config.json. The
 # encoder's standalone default for the console prompt is ON; the app must
 # not silently flip an existing install's behavior, so an absent key
@@ -97,31 +106,81 @@ FALLBACK_OVERRIDES = {"PromptWindowEnabled": True}
 
 
 def _powershell_dpapi(plain_or_cipher: str, protect: bool) -> str:
-    """DPAPI via PowerShell SecureString (Windows only). Value passes via stdin env-free arg file."""
-    if protect:
-        script = ("$v=[Console]::In.ReadToEnd();"
-                  "$s=ConvertTo-SecureString $v -AsPlainText -Force;"
-                  "ConvertFrom-SecureString $s")
-    else:
-        script = ("$v=[Console]::In.ReadToEnd();"
-                  "$s=ConvertTo-SecureString $v;"
-                  "(New-Object System.Net.NetworkCredential('', $s)).Password")
-    proc = subprocess.run(
-        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
-        input=plain_or_cipher, capture_output=True, text=True, timeout=30,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    """DPAPI via PowerShell SecureString (Windows only).
+
+    The value travels over stdin as UTF-8 bytes (never on the
+    command line). Primary path is ConvertTo/From-SecureString —
+    the exact format the encoder writes. If the SecureString
+    cmdlets fail (seen on CI runners without a fully loaded user
+    profile), fall back to ProtectedData with CurrentUser scope
+    over the UTF-16LE bytes: that is the same DPAPI blob the
+    SecureString cmdlets produce/consume, so values stay
+    interchangeable with the encoder either way.
+    """
+    read_stdin = (
+        "$ErrorActionPreference='Stop';"
+        "$ms=New-Object System.IO.MemoryStream;"
+        "[Console]::OpenStandardInput().CopyTo($ms);"
+        "$v=[System.Text.Encoding]::UTF8.GetString($ms.ToArray());"
     )
-    if proc.returncode != 0:
-        raise RuntimeError("DPAPI operation failed")
-    return proc.stdout.strip()
+    if protect:
+        script = read_stdin + (
+            "try{$s=ConvertTo-SecureString $v -AsPlainText -Force;"
+            "ConvertFrom-SecureString $s}"
+            "catch{Add-Type -AssemblyName System.Security;"
+            "$b=[System.Text.Encoding]::Unicode.GetBytes($v);"
+            "$p=[System.Security.Cryptography.ProtectedData]::Protect("
+            "$b,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser);"
+            "-join ($p|ForEach-Object{$_.ToString('x2')})}"
+        )
+    else:
+        script = read_stdin + (
+            "$v=$v.Trim();"
+            "try{$s=ConvertTo-SecureString $v;"
+            "(New-Object System.Net.NetworkCredential('',$s)).Password}"
+            "catch{Add-Type -AssemblyName System.Security;"
+            "$b=New-Object byte[] ($v.Length/2);"
+            "for($i=0;$i -lt $b.Length;$i++)"
+            "{$b[$i]=[Convert]::ToByte($v.Substring($i*2,2),16)};"
+            "$p=[System.Security.Cryptography.ProtectedData]::Unprotect("
+            "$b,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser);"
+            "[System.Text.Encoding]::Unicode.GetString($p)}"
+        )
+    last_error: Exception | None = None
+    for exe in ("powershell", "pwsh"):
+        try:
+            proc = subprocess.run(
+                [exe, "-NoProfile", "-NonInteractive",
+                 "-ExecutionPolicy", "Bypass", "-Command", script],
+                input=plain_or_cipher.encode("utf-8"), capture_output=True,
+                timeout=30,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except FileNotFoundError as exc:  # powershell missing: try pwsh
+            last_error = exc
+            continue
+        if proc.returncode != 0:
+            # stderr carries the PowerShell error, never the secret
+            # (the value only ever travels over stdin).
+            detail = proc.stderr.decode("utf-8", "replace").strip()[:500]
+            raise RuntimeError(
+                f"DPAPI operation failed ({exe} exit {proc.returncode}): {detail}")
+        out = proc.stdout.decode("utf-8", "replace")
+        return out.strip() if protect else out.rstrip("\r\n")
+    raise RuntimeError(f"DPAPI operation failed: no PowerShell found ({last_error})")
+
+
+def _stub_enabled() -> bool:
+    return os.environ.get(STUB_ENV_VAR) == "1"
 
 
 def protect_secret(plain: str) -> str:
     if not plain:
         return ""
-    if sys.platform == "win32":
+    if sys.platform == "win32" and not _stub_enabled():
         return _powershell_dpapi(plain, protect=True)
-    # Sandbox / non-Windows seam: reversible stub, clearly marked. Never used on Windows.
+    # Non-Windows seam (and CI via STUB_ENV_VAR): reversible stub,
+    # clearly marked. Never used on a production Windows install.
     return STUB_PREFIX + base64.b64encode(plain.encode("utf-8")).decode("ascii")
 
 

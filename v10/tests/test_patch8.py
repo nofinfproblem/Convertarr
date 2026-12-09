@@ -51,9 +51,9 @@ class Patch8Base(unittest.TestCase):
             },
             "Secrets": {},
         }
-        (self.install / "config.json").write_text(json.dumps(cfg))
+        (self.install / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
         (self.install / "state.json").write_text(json.dumps(
-            {"Processed": [], "Placements": [], "Retries": []}))
+            {"Processed": [], "Placements": [], "Retries": []}), encoding="utf-8")
         self.config = ConfigStore(self.install)
         self.reader = StateReader(self.config)
 
@@ -75,7 +75,7 @@ class Patch8Base(unittest.TestCase):
             "UpdatedAt": datetime.fromtimestamp(now, timezone.utc).isoformat(),
         }
         p = self.install / "encoding-progress.json"
-        p.write_text(json.dumps(payload))
+        p.write_text(json.dumps(payload), encoding="utf-8")
         os.utime(p, (now, now))
         return p
 
@@ -90,9 +90,9 @@ class Patch8Base(unittest.TestCase):
         if placed:
             lines.append(
                 f"[2026-12-08 09:03:16] [INFO] PLACED: {name} -> out.mp4")
-        (self.install / "encode.log").write_text("\n".join(lines) + "\n")
+        (self.install / "encode.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
         hb = self.install / "handbrake.log"
-        hb.write_text("Encoding: task 1 of 1, 96.13 % (50.55 fps, ETA 00h00m47s)\n")
+        hb.write_text("Encoding: task 1 of 1, 96.13 % (50.55 fps, ETA 00h00m47s)\n", encoding="utf-8")
         t = time.time() - hb_age
         os.utime(hb, (t, t))
 
@@ -168,7 +168,7 @@ class InviteCodeDemoAccounts(Patch8Base):
         ok, message = auth.set_invite_code()
         self.assertTrue(ok)
         code = _generated_code(message)
-        raw = (self.install / "app_state.json").read_text()
+        raw = (self.install / "app_state.json").read_text(encoding="utf-8")
         self.assertNotIn(code, raw)
         self.assertTrue(auth.verify_invite_code(code, "invite|1.2.3.4"))
         self.assertFalse(auth.verify_invite_code("wrong-code", "invite|1.2.3.4"))
@@ -241,7 +241,7 @@ class FakeAppState:
 class EncodeAlwaysClassification(Patch8Base):
     def write_state(self, placements, processed):
         (self.install / "state.json").write_text(json.dumps(
-            {"Processed": processed, "Placements": placements, "Retries": []}))
+            {"Processed": processed, "Placements": placements, "Retries": []}), encoding="utf-8")
         self.reader = StateReader(self.config)
 
     def test_foreign_compliant_mp4_is_a_finding(self):
@@ -299,7 +299,7 @@ class BelowGateMp4CloseRename(Patch8Base):
             "UnmonitorStatus": "BelowGate", "ReplaceStatus": "Pending",
             "ArrKind": "", "EpisodeIds": [], "MovieId": None,
             "SeriesId": None, "SourceQualityName": "WEBDL-720p"}]}
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
         self.reader = StateReader(self.config)
         from convertarr_app.arr_client import ArrClient
         actions = Actions(self.config, self.reader,
@@ -326,14 +326,14 @@ class DemoHttpTest(unittest.TestCase):
         settings = {k: DEFAULTS[k] for k in SETTING_NAMES}
         settings.update({"WatchFolders": [str(media)]})
         (cls.install / "config.json").write_text(json.dumps(
-            {"ConfigVersion": 1, "Settings": settings, "Secrets": {}}, indent=2))
+            {"ConfigVersion": 1, "Settings": settings, "Secrets": {}}, indent=2), encoding="utf-8")
         (cls.install / "state.json").write_text(json.dumps(
             {"Processed": [], "Retries": [], "Flagged": [],
-             "CompliantSkips": [], "Placements": []}))
-        (cls.install / "pending-retag.json").write_text("[]")
-        (cls.install / "retag-decisions.json").write_text("[]")
+             "CompliantSkips": [], "Placements": []}), encoding="utf-8")
+        (cls.install / "pending-retag.json").write_text("[]", encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
         (cls.install / "encode-automation.log").write_text(
-            "[2026-12-08 09:00:00] [INFO] Convertarr version: 10.5.0\n")
+            "[2026-12-08 09:00:00] [INFO] Convertarr version: 10.5.0\n", encoding="utf-8")
         supervisor = EncoderSupervisor(
             cls.install, command_override=[sys.executable, "-c",
                                            "import time; time.sleep(60)"])
@@ -456,7 +456,7 @@ class DemoHttpTest(unittest.TestCase):
 
 class FluidLayout(unittest.TestCase):
     def test_main_column_is_fluid_with_ultrawide_cap(self):
-        css = (STATIC / "app.css").read_text()
+        css = (STATIC / "app.css").read_text(encoding="utf-8")
         self.assertNotIn("max-width:1180px", css)
         self.assertIn("max-width:1680px", css)
         self.assertIn("clamp(", css)

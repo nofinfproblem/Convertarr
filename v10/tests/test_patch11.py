@@ -90,9 +90,9 @@ class HiddenProbes(Patch8Base):
         # tool may omit the hidden-window flags (the Dec 8
         # flashing windows came from exactly this omission).
         for name in ("compliance.py", "actions.py", "config_store.py"):
-            src = (V10 / "convertarr_app" / name).read_text()
+            src = (V10 / "convertarr_app" / name).read_text(encoding="utf-8")
             self.assertIn("CREATE_NO_WINDOW", src, name)
-        actions = (V10 / "convertarr_app" / "actions.py").read_text()
+        actions = (V10 / "convertarr_app" / "actions.py").read_text(encoding="utf-8")
         self.assertEqual(actions.count("CREATE_NO_WINDOW"), 2)
 
 
@@ -164,7 +164,7 @@ class ParallelProbing(Patch8Base):
             "UnmonitorStatus": "Done",
             "PlacedAt": "2026-12-08T10:00:00",
         }]}
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
         from convertarr_app.state_reader import StateReader
         reader = StateReader(self.config)
         r = ComplianceRunner(self.config, FakeAppState(), reader=reader,
@@ -260,7 +260,7 @@ class CheckExplanations(Patch8Base):
         self.assertEqual(html.count("Looking for:"), len(CHECKS))
 
     def test_app_js_updates_why_and_paused(self):
-        js = (V10 / "convertarr_app" / "static" / "app.js").read_text()
+        js = (V10 / "convertarr_app" / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIn("compliance-progress-why", js)
         self.assertIn("compliance-progress-paused", js)
         self.assertIn("comp.why", js)
@@ -309,14 +309,14 @@ class NeedsAttentionCounts(Patch8Base):
             "UnmonitorStatus": "BelowGate",
             "PlacedAt": "2026-12-08T10:00:00",
         }]}
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
         # Patch 14: fixtures model a post-reset install;
         # the one-time attention reset already fired.
         _as = self.install / "v10" / "app_state.json"
         _as.parent.mkdir(parents=True, exist_ok=True)
-        _d = json.loads(_as.read_text()) if _as.exists() else {}
+        _d = json.loads(_as.read_text(encoding="utf-8")) if _as.exists() else {}
         _d["attention_reset_patch14"] = "10.11.0"
-        _as.write_text(json.dumps(_d))
+        _as.write_text(json.dumps(_d), encoding="utf-8")
         app = ConvertarrApp(self.install)
         self.assertEqual(app.status()["counts"]["needs_attention"], 1)
         app.app_state.set("belowgate_ignored", {str(original): True})
@@ -384,7 +384,7 @@ class UpNextPoster(Patch8Base):
         self.assertIn('<div class="thumb">US</div>', html)
 
     def test_poll_signature_carries_poster_identity(self):
-        js = (V10 / "convertarr_app" / "static" / "app.js").read_text()
+        js = (V10 / "convertarr_app" / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIn("u.arr_kind", js)
         self.assertIn("u.series_id || u.movie_id", js)
         self.assertIn("img.onerror", js)

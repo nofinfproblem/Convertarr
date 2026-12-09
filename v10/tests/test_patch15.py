@@ -101,7 +101,7 @@ class BuildingFile(Patch8Base):
         self.assertNotIn(">TBD<", html)
 
     def test_js_ticker_holds_label_and_building_note(self):
-        js = (V10 / "convertarr_app/static/app.js").read_text()
+        js = (V10 / "convertarr_app/static/app.js").read_text(encoding="utf-8")
         self.assertIn('el.getAttribute("data-label")', js)
         self.assertIn('encPhase === "Building file"', js)
         self.assertNotIn('encPhase === "Decoding"', js)
@@ -111,8 +111,8 @@ class BuildingFile(Patch8Base):
 class MobileSidebar(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.css = (V10 / "convertarr_app/static/app.css").read_text()
-        cls.js = (V10 / "convertarr_app/static/app.js").read_text()
+        cls.css = (V10 / "convertarr_app/static/app.css").read_text(encoding="utf-8")
+        cls.js = (V10 / "convertarr_app/static/app.js").read_text(encoding="utf-8")
         cls.shell = templates.shell(
             "Dashboard", "<p>body</p>", active="dashboard",
             status={"counts": {}, "pill": "Idle",
@@ -214,7 +214,7 @@ class BelowGateQualityFromState(Patch8Base):
             "SourceQualityName": "WEBDL-720p",
             "SourceResolution": "720p - 1280x720 - h264",
         }]}
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
         pairs = self.reader.below_gate_pairs()
         self.assertEqual(len(pairs), 1)
         self.assertEqual(pairs[0]["quality"], "720p - 1280x720 - h264")
@@ -233,7 +233,7 @@ class Patch15Statics(unittest.TestCase):
         self.assertIn('$ScriptVersion = "10.12.0"', self.master)
         self.assertIn('"10.11.0", "10.12.0"))', self.master)
         self.assertEqual(templates.VERSION, "10.12.0")
-        version_txt = (V10 / "version.txt").read_text()
+        version_txt = (V10 / "version.txt").read_text(encoding="utf-8")
         self.assertIn("10.12.0.0", version_txt)
 
     def test_code_error_machinery(self):
@@ -291,7 +291,7 @@ class Patch15Statics(unittest.TestCase):
 
     def test_patches_reproduce_master(self):
         data = json.loads(
-            (V10 / "updater_app/patches.json").read_text())
+            (V10 / "updater_app/patches.json").read_text(encoding="utf-8"))
         self.assertEqual(data["from_version"], "10.11.0")
         self.assertEqual(data["to_version"], "10.12.0")
         text = self.prev
@@ -301,7 +301,7 @@ class Patch15Statics(unittest.TestCase):
         self.assertEqual(text, self.master)
 
     def test_updater_targets(self):
-        updater = (V10 / "updater_app/updater.py").read_text()
+        updater = (V10 / "updater_app/updater.py").read_text(encoding="utf-8")
         self.assertIn('TO_VERSION = "10.12.0"', updater)
         self.assertIn('FROM_VERSION = "10.11.0"', updater)
         self.assertIn(".bak-v10110", updater)

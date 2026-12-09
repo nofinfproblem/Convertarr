@@ -59,9 +59,9 @@ class OvernightBase(unittest.TestCase):
             },
             "Secrets": {},
         }
-        (self.install / "config.json").write_text(json.dumps(cfg))
+        (self.install / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
         (self.install / "state.json").write_text(json.dumps(
-            {"Processed": [], "Placements": [], "Retries": [], "Flagged": []}))
+            {"Processed": [], "Placements": [], "Retries": [], "Flagged": []}), encoding="utf-8")
         self.config = ConfigStore(self.install)
         self.app_state = FakeAppState()
         self.reader = StateReader(self.config)
@@ -80,12 +80,12 @@ class OvernightBase(unittest.TestCase):
         return f"{path}|{size}|638000000000000000"
 
     def write_pending(self, entries):
-        (self.install / "pending-retag.json").write_text(json.dumps(entries))
+        (self.install / "pending-retag.json").write_text(json.dumps(entries), encoding="utf-8")
 
     def write_state(self, **kw):
         state = {"Processed": [], "Retries": [], "Placements": [], "Flagged": []}
         state.update(kw)
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
 
     def wait_disk_state(self, path, key, want, timeout=5.0):
         deadline = time.time() + timeout
@@ -159,7 +159,7 @@ class PendingReplacementTest(OvernightBase):
         self.assertTrue(out["ok"])
         self.assertIn("replaced", out["message"].lower())
         decisions_file = self.install / "retag-decisions.json"
-        decisions = (json.loads(decisions_file.read_text())
+        decisions = (json.loads(decisions_file.read_text(encoding="utf-8"))
                      if decisions_file.exists() else [])
         self.assertEqual(decisions, [],
                          "no decision may be recorded for the new file")
@@ -173,7 +173,7 @@ class PendingReplacementTest(OvernightBase):
         out = self.actions.retag_decide(str(f), "Y")
         self.assertTrue(out["ok"])
         decisions = json.loads(
-            (self.install / "retag-decisions.json").read_text())
+            (self.install / "retag-decisions.json").read_text(encoding="utf-8"))
         self.assertEqual(len(decisions), 1)
         self.assertEqual(decisions[0]["SizeBytes"], 1000,
                          "decision must carry the byte size the user judged")
@@ -193,7 +193,7 @@ class PendingReplacementTest(OvernightBase):
         out = self.actions.retag_decide_all()
         self.assertTrue(out["ok"])
         decisions = json.loads(
-            (self.install / "retag-decisions.json").read_text())
+            (self.install / "retag-decisions.json").read_text(encoding="utf-8"))
         self.assertEqual([d["Path"] for d in decisions], [str(live)],
                          "bulk A must not stamp the replaced file")
 
@@ -214,7 +214,7 @@ class FlaggedReplacementTest(OvernightBase):
         out = self.actions.flagged_convert_anyway(str(f))
         self.assertTrue(out["ok"])
         ignore_file = self.install / "ignore-list.json"
-        entries = (json.loads(ignore_file.read_text())
+        entries = (json.loads(ignore_file.read_text(encoding="utf-8"))
                    if ignore_file.exists() else [])
         self.assertEqual(entries, [],
                          "no path-wide Convert Anyway for a replaced flag")

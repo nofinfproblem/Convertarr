@@ -112,7 +112,7 @@ class Tweaks2Test(unittest.TestCase):
         settings.pop("PromptWindowEnabled", None)
         cfg = {"ConfigVersion": 1, "Settings": settings,
                "Secrets": {k: protect_secret("test-key") for k in SECRET_NAMES}}
-        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2))
+        (cls.install / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         state = {
             "Processed": [], "Retries": [], "Flagged": [], "CompliantSkips": [],
             "Placements": [
@@ -126,13 +126,13 @@ class Tweaks2Test(unittest.TestCase):
             ],
             "RetagDecisions": [], "RetagAlerts": [],
         }
-        (cls.install / "state.json").write_text(json.dumps(state, indent=2))
+        (cls.install / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
         (cls.install / "pending-retag.json").write_text(json.dumps([
             {"Path": p, "Key": f"kp{i}", "AddedAt": "2026-12-07T12:56:00"}
-            for i, p in enumerate(cls.pending_paths)]))
-        (cls.install / "retag-decisions.json").write_text("[]")
-        (cls.install / "encode-automation.log").write_text("[2026-12-07 10:00:00] [INFO] boot\n")
-        (cls.install / "handbrake-last-run.log").write_text("")
+            for i, p in enumerate(cls.pending_paths)]), encoding="utf-8")
+        (cls.install / "retag-decisions.json").write_text("[]", encoding="utf-8")
+        (cls.install / "encode-automation.log").write_text("[2026-12-07 10:00:00] [INFO] boot\n", encoding="utf-8")
+        (cls.install / "handbrake-last-run.log").write_text("", encoding="utf-8")
 
         supervisor = EncoderSupervisor(cls.install, command_override=[sys.executable, "-c", "import time; time.sleep(60)"])
         cls.app = ConvertarrApp(cls.install, supervisor=supervisor)
@@ -172,9 +172,9 @@ class Tweaks2Test(unittest.TestCase):
         return m.group(1) if m else ""
 
     def write_logs(self, enc_lines: str, hb_lines: str, hb_age_seconds: float = 0):
-        (self.install / "encode-automation.log").write_text(enc_lines)
+        (self.install / "encode-automation.log").write_text(enc_lines, encoding="utf-8")
         hb = self.install / "handbrake-last-run.log"
-        hb.write_text(hb_lines)
+        hb.write_text(hb_lines, encoding="utf-8")
         if hb_age_seconds:
             old = time.time() - hb_age_seconds
             os.utime(hb, (old, old))
@@ -290,11 +290,11 @@ class Tweaks2Test(unittest.TestCase):
         csrf = self.csrf()
         status, _, _, loc = self.req("POST", "/attention/retag-all", {"csrf": csrf})
         self.assertEqual(status, 303)
-        decisions = json.loads((self.install / "retag-decisions.json").read_text())
+        decisions = json.loads((self.install / "retag-decisions.json").read_text(encoding="utf-8"))
         self.assertEqual(len(decisions), 3)
         self.assertTrue(all(d["Via"] == "A" for d in decisions))
         self.assertEqual({d["Path"] for d in decisions}, set(self.pending_paths))
-        pending = json.loads((self.install / "pending-retag.json").read_text())
+        pending = json.loads((self.install / "pending-retag.json").read_text(encoding="utf-8"))
         self.assertEqual(pending, [])
         # Button now disabled at zero.
         status, body, _, _ = self.req("GET", "/attention")
@@ -322,7 +322,7 @@ class Tweaks2Test(unittest.TestCase):
             if child_marker.exists():
                 break
             time.sleep(0.1)
-        child_pid = int(child_marker.read_text())
+        child_pid = int(child_marker.read_text(encoding="utf-8"))
         sup.stop()
         time.sleep(0.3)
         alive = True
@@ -386,7 +386,7 @@ class Tweaks2Test(unittest.TestCase):
             form[f"s_{name}"] = str(settings[name])
         status, _, _, loc = self.req("POST", "/config/save", form)
         self.assertEqual(status, 303)
-        cfg = json.loads((self.install / "config.json").read_text())
+        cfg = json.loads((self.install / "config.json").read_text(encoding="utf-8"))
         self.assertIs(cfg["Settings"]["PromptWindowEnabled"], False)
         self.assertFalse(self.app.config.settings()["PromptWindowEnabled"])
 

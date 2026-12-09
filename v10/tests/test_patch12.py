@@ -62,7 +62,7 @@ def write_progress(base, percent=22.9, age=0, cpu_active=None,
     if reporting_delayed is not None:
         payload["ReportingDelayed"] = reporting_delayed
     p = base.install / "encoding-progress.json"
-    p.write_text(json.dumps(payload))
+    p.write_text(json.dumps(payload), encoding="utf-8")
     os.utime(p, (now, now))
     return p
 
@@ -71,9 +71,9 @@ def keep_encode_live(base):
     """HandBrake log fresh + encoder log shows the start, so a
     stale progress stamp still reads Encoding (Patch 8 rule)."""
     (base.install / "handbrake.log").write_text(
-        "Encoding: task 1 of 1, 22.90 % (51.60 fps, avg 51.60 fps, ETA 00h38m59s)\r")
+        "Encoding: task 1 of 1, 22.90 % (51.60 fps, avg 51.60 fps, ETA 00h38m59s)\r", encoding="utf-8")
     (base.install / "encode.log").write_text(
-        "[2026-12-08 13:03:47] [INFO] HandBrake starting: -i Little Italy (2018).mkv\n")
+        "[2026-12-08 13:03:47] [INFO] HandBrake starting: -i Little Italy (2018).mkv\n", encoding="utf-8")
 
 
 class EtaSmoothing(unittest.TestCase):
@@ -350,7 +350,7 @@ class StallActions(Patch8Base):
         r = self.actions().stall_retry(str(target))
         self.assertTrue(r["ok"], r)
         requests = json.loads(
-            (self.install / "requeue-requests.json").read_text())
+            (self.install / "requeue-requests.json").read_text(encoding="utf-8"))
         self.assertEqual(requests[0]["Path"], str(target))
         self.assertIn("Retry encode", requests[0]["Reason"])
 
@@ -359,7 +359,7 @@ class StallActions(Patch8Base):
         r = self.actions().stall_ignore(str(target))
         self.assertTrue(r["ok"], r)
         entries = json.loads(
-            self.config.path_for("IgnoreListFile").read_text())
+            self.config.path_for("IgnoreListFile").read_text(encoding="utf-8"))
         self.assertEqual(entries[0]["Mode"], "leave")
 
     def test_stall_row_renders_retry_and_skip(self):

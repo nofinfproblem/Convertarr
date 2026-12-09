@@ -262,7 +262,7 @@ class UpdaterStagingClear(unittest.TestCase):
             staging = Path(td) / ".update-staging"
             stale = staging / "app-backup" / "convertarr_app"
             stale.mkdir(parents=True)
-            (stale / "leftover.py").write_text("stale")
+            (stale / "leftover.py").write_text("stale", encoding="utf-8")
             updater._clear_staging(staging)
             self.assertTrue(staging.exists())
             self.assertFalse(stale.exists())
@@ -270,13 +270,13 @@ class UpdaterStagingClear(unittest.TestCase):
             # WinError 183 shape: backup dir pre-exists).
             v10_dir = Path(td) / "v10"
             (v10_dir / "convertarr_app").mkdir(parents=True)
-            (v10_dir / "convertarr_app" / "app.py").write_text("old")
+            (v10_dir / "convertarr_app" / "app.py").write_text("old", encoding="utf-8")
             payload = Path(td) / "payload"
             (payload / "convertarr_app").mkdir(parents=True)
-            (payload / "convertarr_app" / "app.py").write_text("new")
+            (payload / "convertarr_app" / "app.py").write_text("new", encoding="utf-8")
             updater.swap_app_files(payload, v10_dir, staging)
             self.assertEqual(
-                (v10_dir / "convertarr_app" / "app.py").read_text(), "new")
+                (v10_dir / "convertarr_app" / "app.py").read_text(encoding="utf-8"), "new")
             # And a second swap over the existing backup works.
             updater.swap_app_files(payload, v10_dir, staging)
 
@@ -328,7 +328,7 @@ class Patch14Statics(unittest.TestCase):
         self.assertEqual(used - init, set())
 
     def test_updater_versions(self):
-        updater = (V10 / "updater_app" / "updater.py").read_text()
+        updater = (V10 / "updater_app" / "updater.py").read_text(encoding="utf-8")
         self.assertIn('TO_VERSION = "10.12.0"', updater)
         self.assertIn('FROM_VERSION = "10.11.0"', updater)
         self.assertIn("bak-v10110", updater)
@@ -361,7 +361,7 @@ class AttentionReset(unittest.TestCase):
             "HandBrakeLog": str(self.install / "handbrake.log"),
             "ModeMigration": "10.11.0",
         }, "Secrets": {}}
-        (self.install / "config.json").write_text(json.dumps(cfg))
+        (self.install / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
         # Real files a below-gate close would delete: the
         # reset must leave every byte in place.
         self.original = self.media / "Held Movie (2020).mkv"
@@ -392,11 +392,11 @@ class AttentionReset(unittest.TestCase):
                  "ArrKind": "Radarr", "MovieId": 8},
             ],
         }
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
         (self.install / "pending-retag.json").write_text(json.dumps(
-            [{"Path": str(self.original), "Key": "k3"}]))
+            [{"Path": str(self.original), "Key": "k3"}]), encoding="utf-8")
         (self.install / "queue.json").write_text(json.dumps({
-            "UpdatedAt": "2026-12-08T20:00:00+00:00", "Entries": []}))
+            "UpdatedAt": "2026-12-08T20:00:00+00:00", "Entries": []}), encoding="utf-8")
         app_state = AppState(self.install / "v10" / "app_state.json")
         app_state.set("setup_completed", True)
         app_state.set("compliance_results", {
@@ -485,7 +485,7 @@ class AttentionReset(unittest.TestCase):
             self.assertEqual(self.output.read_bytes(), b"OUTPUT" * 50)
             self.assertEqual(
                 self.blocked_original.read_bytes(), b"BLOCKED" * 80)
-            state = json.loads((self.install / "state.json").read_text())
+            state = json.loads((self.install / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(len(state["Placements"]), 2)
             self.assertEqual(len(state["Processed"]), 1)
             self.assertEqual(len(state["Flagged"]), 1)
@@ -505,7 +505,7 @@ class AttentionReset(unittest.TestCase):
                 time.time() + 120, timezone.utc).isoformat()
             qpath = self.install / "queue.json"
             qpath.write_text(json.dumps({
-                "UpdatedAt": future, "Entries": []}))
+                "UpdatedAt": future, "Entries": []}), encoding="utf-8")
             os.utime(qpath, (time.time() + 120, time.time() + 120))
             data = app.attention_data()
             self.assertEqual(len(data["below_gate"]), 1)
@@ -537,7 +537,7 @@ class AttentionReset(unittest.TestCase):
                 time.time() + 120, timezone.utc).isoformat()
             qpath = self.install / "queue.json"
             qpath.write_text(json.dumps({
-                "UpdatedAt": future, "Entries": []}))
+                "UpdatedAt": future, "Entries": []}), encoding="utf-8")
             os.utime(qpath, (time.time() + 120, time.time() + 120))
             self.assertEqual(len(app2.attention_data()["below_gate"]), 1)
             self.assertEqual(

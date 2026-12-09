@@ -132,7 +132,7 @@ class TimerRendering(Patch8Base):
 
     def test_app_js_ticker_present(self):
         js = (Path(__file__).resolve().parent.parent
-              / "convertarr_app" / "static" / "app.js").read_text()
+              / "convertarr_app" / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIn("tickCompEta", js)
         self.assertIn("compliance-eta", js)
         self.assertIn("eta_seconds", js)

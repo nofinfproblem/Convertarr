@@ -20,6 +20,7 @@ Run: TZ=America/Phoenix python3 -m unittest discover -s tests
 """
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -98,9 +99,9 @@ class Patch7Base(unittest.TestCase):
             },
             "Secrets": {},
         }
-        (self.install / "config.json").write_text(json.dumps(cfg))
+        (self.install / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
         (self.install / "state.json").write_text(json.dumps(
-            {"Processed": [], "Placements": [], "Retries": []}))
+            {"Processed": [], "Placements": [], "Retries": []}), encoding="utf-8")
         self.config = ConfigStore(self.install)
         self.app_state = FakeAppState()
         self.reader = StateReader(self.config)
@@ -131,7 +132,7 @@ class Patch7Base(unittest.TestCase):
 
     def write_state(self, placements):
         (self.install / "state.json").write_text(json.dumps(
-            {"Processed": [], "Retries": [], "Placements": placements}))
+            {"Processed": [], "Retries": [], "Placements": placements}), encoding="utf-8")
 
     def runner(self, specs=None, lister=None):
         return ComplianceRunner(
@@ -159,7 +160,7 @@ class PauseMachineTest(Patch7Base):
         self.assertTrue(st["paused"], "paused must read true while running")
         self.assertEqual(st["pid"], pid)
         control = json.loads(
-            (self.install / "encoder-pause.json").read_text())
+            (self.install / "encoder-pause.json").read_text(encoding="utf-8"))
         self.assertTrue(control["Paused"])
 
         out = sup.resume()
@@ -169,7 +170,7 @@ class PauseMachineTest(Patch7Base):
         self.assertFalse(st["paused"])
         self.assertEqual(st["pid"], pid, "resume must not restart")
         control = json.loads(
-            (self.install / "encoder-pause.json").read_text())
+            (self.install / "encoder-pause.json").read_text(encoding="utf-8"))
         self.assertFalse(control["Paused"])
 
     def test_stop_clears_pause_and_pause_while_stopped(self):
@@ -200,7 +201,7 @@ class PausedProgressTest(Patch7Base):
                 "%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - age)),
         }
         (self.install / "encoding-progress.json").write_text(
-            json.dumps(payload))
+            json.dumps(payload), encoding="utf-8")
 
     def test_paused_progress_reads_paused(self):
         self.touch("Show S01E01.mp4")
@@ -230,14 +231,14 @@ class PausedProgressTest(Patch7Base):
                                            time.gmtime()),
                 "BatchStartedAt": "2026-12-07T18:00:00Z",
                 "Entries": [entry(a)]}
-        (self.install / "queue.json").write_text(json.dumps(snap))
+        (self.install / "queue.json").write_text(json.dumps(snap), encoding="utf-8")
         paths = [e["path"] for e in self.reader.up_next()]
         self.assertEqual(paths, [str(a)])
         # B lands mid-batch; the encoder joins it and rewrites the
         # snapshot. The next read must show it.
         b = self.touch("B S01E01.mp4")
         snap["Entries"].append(entry(b))
-        (self.install / "queue.json").write_text(json.dumps(snap))
+        (self.install / "queue.json").write_text(json.dumps(snap), encoding="utf-8")
         paths = [e["path"] for e in self.reader.up_next()]
         self.assertEqual(paths, [str(a), str(b)])
 
@@ -262,7 +263,7 @@ class UpNextCompletenessTest(Patch7Base):
                                            time.gmtime()),
                 "BatchStartedAt": "2026-12-07T20:28:54Z",
                 "Count": len(entries), "Entries": entries}
-        (self.install / "queue.json").write_text(json.dumps(snap))
+        (self.install / "queue.json").write_text(json.dumps(snap), encoding="utf-8")
 
     def test_ten_file_batch_lists_all_remainder(self):
         files = [self.touch(f"Movie {i:02d}.mkv") for i in range(10)]
@@ -285,7 +286,7 @@ class UpNextCompletenessTest(Patch7Base):
         state = {"Processed": [{"Path": str(wick)}],
                  "Retries": [],
                  "Placements": [self.placement("Wick Is Pain (2025)")]}
-        (self.install / "state.json").write_text(json.dumps(state))
+        (self.install / "state.json").write_text(json.dumps(state), encoding="utf-8")
         self.write_snapshot([other, wick])
         paths = [r["path"] for r in self.reader.up_next()]
         self.assertIn(str(wick), paths,
@@ -461,11 +462,11 @@ class ComplianceFixTest(Patch7Base):
         out = actions.compliance_fix("video:bad")
         self.assertTrue(out["ok"], out)
         funnel = self.install / "requeue-requests.json"
-        data = json.loads(funnel.read_text())
+        data = json.loads(funnel.read_text(encoding="utf-8"))
         self.assertEqual([r["Path"] for r in data], [str(target)])
         out = actions.compliance_fix("video:bad")
         self.assertTrue(out["ok"])
-        data = json.loads(funnel.read_text())
+        data = json.loads(funnel.read_text(encoding="utf-8"))
         self.assertEqual(len(data), 1, "requeue requests dedupe")
 
     def test_requeue_refuses_outside_watch_folders(self):
@@ -509,12 +510,12 @@ class ComplianceFixTest(Patch7Base):
         self.assertTrue(target.exists())
 
     @unittest.skipUnless(
-        subprocess.run(["ffmpeg", "-version"], capture_output=True).returncode == 0,
+        shutil.which("ffmpeg") is not None,
         "ffmpeg required")
     def test_subtitle_standardize_replaces_original(self):
         target = self.media / "Movie.vtt"
         target.write_text(
-            "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello world\n")
+            "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello world\n", encoding="utf-8")
         actions = self.actions_with([{
             "id": "sub:movie", "title": "t", "detail": "d",
             "fix": "subtitle-standardize", "path": str(target)}])
@@ -522,11 +523,11 @@ class ComplianceFixTest(Patch7Base):
         self.assertTrue(out["ok"], out)
         srt = self.media / "Movie.srt"
         self.assertTrue(srt.exists())
-        self.assertIn("-->", srt.read_text())
-        self.assertIn("Hello world", srt.read_text())
+        self.assertIn("-->", srt.read_text(encoding="utf-8"))
+        self.assertIn("Hello world", srt.read_text(encoding="utf-8"))
         self.assertFalse(target.exists(), "original replaced, no backup")
         # Second run: target .srt exists -> refuse, nothing deleted.
-        target.write_text("junk")
+        target.write_text("junk", encoding="utf-8")
         out = actions.compliance_fix("sub:movie")
         self.assertFalse(out["ok"])
         self.assertTrue(target.exists())
@@ -543,7 +544,7 @@ class IconManifestTest(Patch7Base):
         self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
 
     def test_manifest(self):
-        manifest = json.loads((STATIC / "manifest.webmanifest").read_text())
+        manifest = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
         self.assertEqual(manifest["name"], "Convertarr")
         sizes = {i["sizes"] for i in manifest["icons"]}
         self.assertIn("192x192", sizes)
