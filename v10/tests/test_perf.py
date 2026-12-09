@@ -174,9 +174,21 @@ class TestUpNextCache(ReaderFixture):
         self.assertEqual(names, ["a.mkv", "b.mkv"])
 
 
-class SlowStub:
-    def __init__(self, delay: float):
-        self.delay = delay
+class GatedStub:
+    """*arr stub whose responses are gated on a threading.Event.
+
+    Every request records itself, signals `entered`, then blocks
+    until `release` is set (30s backstop so teardown can never
+    hang). Tests therefore assert event ordering — "the call
+    returned while the stub was still blocked" — instead of
+    wall-clock thresholds that flake on a loaded CI runner.
+    """
+
+    def __init__(self):
+        self.entered = threading.Event()
+        self.release = threading.Event()
+        self._lock = threading.Lock()
+        self.paths: list[str] = []
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -184,8 +196,10 @@ class SlowStub:
                 pass
 
             def do_GET(self):
-                if outer.delay:
-                    time.sleep(outer.delay)
+                with outer._lock:
+                    outer.paths.append(self.path)
+                outer.entered.set()
+                outer.release.wait(timeout=30)
                 if self.path.startswith("/api/v3/series/76"):
                     body = json.dumps({"id": 76, "images": [
                         {"coverType": "poster", "url": "/MediaCover/76/poster.jpg"}]}).encode()
@@ -209,12 +223,18 @@ class SlowStub:
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
+    def count(self, prefix: str) -> int:
+        with self._lock:
+            return sum(1 for p in self.paths if p.startswith(prefix))
+
     def stop(self):
+        self.release.set()  # unblock any gated handler before shutdown
         self.httpd.shutdown()
+        self.httpd.server_close()
 
 
 class TestPosterNonBlocking(unittest.TestCase):
-    def make_client(self, stub: SlowStub):
+    def make_client(self, stub: GatedStub):
         tmp = tempfile.TemporaryDirectory()
         install = Path(tmp.name)
         config = ConfigStore(install)
@@ -225,45 +245,84 @@ class TestPosterNonBlocking(unittest.TestCase):
         return client
 
     def test_slow_arr_returns_placeholder_fast_then_caches(self):
-        stub = SlowStub(delay=3.0)
+        stub = GatedStub()  # release unset: every response blocks
         self.addCleanup(stub.stop)
         client = self.make_client(stub)
-        start = time.monotonic()
+        # The call must return (placeholder path) even though the
+        # stub cannot answer: result is None while the gate is shut.
+        # No elapsed-time assertion — ordering is the proof. The
+        # call returns after the 0.3s grace join regardless of how
+        # the runner schedules threads, because the cache is empty
+        # and the fetch cannot complete behind a shut gate.
         result = client.poster_path("Sonarr", 76)
-        elapsed = time.monotonic() - start
         self.assertIsNone(result)
-        self.assertLess(elapsed, 1.5)  # never waits on the 3s+3s API path
+        self.assertFalse(stub.release.is_set())
         placeholder = client.placeholder_bytes()
         self.assertTrue(placeholder and placeholder[:2] == b"\xff\xd8")
-        # Background fetch fills the cache (two 3s hops).
-        deadline = time.monotonic() + 12
+        # The background fetch is in flight and blocked in the stub.
+        self.assertTrue(stub.entered.wait(timeout=10),
+                        "background poster fetch never reached the stub")
+        self.assertEqual(stub.count("/api/v3/series/76"), 1)
+        # A second call while blocked still returns the placeholder
+        # path and starts no duplicate fetch.
+        self.assertIsNone(client.poster_path("Sonarr", 76, wait=0))
+        self.assertEqual(stub.count("/api/v3/series/76"), 1)
+        # Release the stub: the background fetch completes and the
+        # real poster lands in the cache. The 30s bound is only a
+        # safety net for local HTTP hops after release — the pass
+        # condition is the cached bytes, not a speed threshold.
+        stub.release.set()
+        deadline = time.monotonic() + 30
         landed = None
         while time.monotonic() < deadline:
             landed = client.poster_path("Sonarr", 76, wait=0)
             if landed:
                 break
-            time.sleep(0.1)
+            time.sleep(0.05)
         self.assertIsNotNone(landed)
         self.assertIn(b"poster-bytes", landed.read_bytes())
+        self.assertEqual(stub.count("/api/v3/series/76"), 1)
 
     def test_fast_arr_returns_poster_in_one_request(self):
-        stub = SlowStub(delay=0)
+        stub = GatedStub()
         self.addCleanup(stub.stop)
         client = self.make_client(stub)
-        result = client.poster_path("Sonarr", 76)
+        # Release the stub the moment the fetch arrives, so the
+        # *arr answers promptly; one poster_path call must return
+        # the real poster (not the placeholder). wait=10 is the
+        # grace budget for that single call — completion is driven
+        # by the release event, so runner load cannot flip the
+        # outcome the way the 0.3s default grace could.
+        releaser = threading.Thread(
+            target=lambda: (stub.entered.wait(timeout=10), stub.release.set()),
+            daemon=True)
+        releaser.start()
+        result = client.poster_path("Sonarr", 76, wait=10)
+        releaser.join(timeout=10)
         self.assertIsNotNone(result)
         self.assertIn(b"poster-bytes", result.read_bytes())
+        self.assertEqual(stub.count("/api/v3/series/76"), 1)
 
     def test_health_ttl_cache(self):
-        stub = SlowStub(delay=0.2)
+        stub = GatedStub()
+        stub.release.set()  # health stub answers immediately
         self.addCleanup(stub.stop)
         client = self.make_client(stub)
         first = client.health()
         self.assertTrue(first["Sonarr"]["ok"])
-        start = time.monotonic()
+        self.assertEqual(stub.count("/api/v3/system/status"), 1)
+        # Within the TTL the cached value is served with no new
+        # HTTP request — proven by request count and identity,
+        # not by a sub-100ms wall-clock threshold.
         second = client.health()
-        self.assertLess(time.monotonic() - start, 0.1)
-        self.assertEqual(first, second)
+        self.assertIs(second, first)
+        self.assertEqual(stub.count("/api/v3/system/status"), 1)
+        # Expire the entry deterministically (no 30s sleep): the
+        # next call must refetch exactly once.
+        client._ttl_cache["health"] = (time.monotonic() - 1, first)
+        third = client.health()
+        self.assertTrue(third["Sonarr"]["ok"])
+        self.assertEqual(stub.count("/api/v3/system/status"), 2)
 
 
 if __name__ == "__main__":
