@@ -40,6 +40,32 @@ SUBTITLE = ("What Convertarr is doing right now, what needs your "
             "call, and what it finished while you were away.")
 
 
+_last_progress_mtime_ns: dict[str, int] = {}
+
+
+def _utime_progress(p, target_seconds):
+    """Stamp the progress file's mtime, guaranteeing a fresh
+    cache signature on every rewrite.
+
+    The reader caches JSON keyed on (mtime_ns, size). Two
+    writes inside one Windows system-clock tick (~15.6ms)
+    stamp the identical mtime, and when the payload size
+    also matches (6.25%->9.5% with heartbeat true->false
+    nets zero bytes) the cache serves the FIRST payload —
+    CI run #3: a percent advance read back as still
+    stalled. Nudge the mtime 1ns past the previous stamp
+    for this path whenever it would repeat, so sequential
+    writes always re-parse. Intentionally older stamps
+    (stamp_age) pass through untouched.
+    """
+    target_ns = int(target_seconds * 1_000_000_000)
+    key = str(p)
+    if _last_progress_mtime_ns.get(key) == target_ns:
+        target_ns += 1
+    _last_progress_mtime_ns[key] = target_ns
+    os.utime(p, ns=(target_ns, target_ns))
+
+
 def write_progress13(base, percent=6.25, stamp_age=0, progress_age=2,
                      eta=2700, heartbeat=False, cpu_active=True):
     """A Patch 13 payload: fresh heartbeat stamp, percent last
@@ -63,7 +89,7 @@ def write_progress13(base, percent=6.25, stamp_age=0, progress_age=2,
     }
     p = base.install / "encoding-progress.json"
     p.write_text(json.dumps(payload), encoding="utf-8")
-    os.utime(p, (now - stamp_age, now - stamp_age))
+    _utime_progress(p, now - stamp_age)
     return p
 
 
@@ -125,6 +151,26 @@ class ThreeCardStates(Patch8Base):
         self.assertFalse(enc["percent_stalled"])
         self.assertEqual(enc["progress"], 9.5)
         self.assertEqual(enc["eta_seconds"], 2600)
+
+    def test_same_tick_rewrite_gets_fresh_signature(self):
+        # CI run #3 root cause: two writes inside one Windows
+        # clock tick stamp the identical mtime; with an
+        # identical payload size the reader's (mtime_ns, size)
+        # cache served the first payload and a percent advance
+        # read back as still stalled. The stamp helper must
+        # never repeat a signature for the same path, while
+        # intentionally older stamps pass through untouched.
+        p = self.install / "encoding-progress.json"
+        p.write_text("{}", encoding="utf-8")
+        target = 1_800_000_000.0
+        _utime_progress(p, target)
+        first = os.stat(p).st_mtime_ns
+        _utime_progress(p, target)
+        second = os.stat(p).st_mtime_ns
+        self.assertEqual(second, first + 1)
+        _utime_progress(p, target - 300)
+        self.assertEqual(os.stat(p).st_mtime_ns,
+                         int((target - 300) * 1_000_000_000))
 
     def test_hb_eta_never_counts_up_without_advance(self):
         keep_encode_live(self)
