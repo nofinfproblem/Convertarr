@@ -1,0 +1,62 @@
+# Draft: Windows release build for Convertarr.
+# Builds Convertarr.exe and the per-version update exe on a
+# Windows runner, runs both test suites first, and uploads the
+# artifacts. Signing (SignPath) and release publishing are added
+# once the SignPath project is approved — see CODE_SIGNING_POLICY.md.
+name: Build Windows release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r v10/requirements.txt
+          pip install pyinstaller
+
+      - name: Run Python test suite
+        working-directory: v10
+        env:
+          TZ: America/Phoenix
+        run: python -m unittest discover -s tests
+
+      - name: Run PowerShell encoder harness
+        shell: pwsh
+        env:
+          TZ: America/Phoenix
+        run: ./tests/powershell/test-v10120.ps1
+
+      - name: Build Convertarr.exe
+        working-directory: v10
+        run: python -m PyInstaller convertarr.spec --noconfirm --clean
+
+      - name: Build update exe
+        shell: pwsh
+        run: ./v10/Build-UpdateExe.ps1
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: convertarr-windows
+          path: |
+            v10/dist/Convertarr.exe
+            v10/Convertarr-Update-*.exe
+          if-no-files-found: error

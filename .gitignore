@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller
+build/
+dist/
+*.spec.bak
+
+# Convertarr runtime state — never commit a live install
+config.json
+state.json
+encode-automation.log
+handbrake-last-run.log
+pending-retag.json
+declined-retag.json
+retag-decisions.json
+ignore-list.json
+retag-helper.lock
+temp/
+*.bak-v*
+Convertarr.exe
+Convertarr-Update-*.exe
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

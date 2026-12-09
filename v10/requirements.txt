@@ -1,0 +1,4 @@
+# Convertarr v10 Phase 1 — tray support only.
+# The web UI, supervisor, and all encoder contracts use the Python standard library.
+pystray>=0.19
+Pillow>=10.0
