@@ -53,17 +53,37 @@ def _utime_progress(p, target_seconds):
     also matches (6.25%->9.5% with heartbeat true->false
     nets zero bytes) the cache serves the FIRST payload —
     CI run #3: a percent advance read back as still
-    stalled. Nudge the mtime 1ns past the previous stamp
-    for this path whenever it would repeat, so sequential
-    writes always re-parse. Intentionally older stamps
-    (stamp_age) pass through untouched.
+    stalled.
+
+    CI run #4: a fixed +1ns nudge is not enough — NTFS
+    stores mtimes at 100ns granularity, so the nudge
+    rounds away and the stored value repeats. So stamp,
+    READ BACK the stored mtime_ns, and while it still
+    equals the previous stored value for this path, step
+    further (1ms, then x10 up to 1s steps, 12 attempts
+    max) until the stored signature actually differs.
+    The step direction preserves ordering: an older
+    target steps older, a newer/equal target steps newer.
+    Intentionally older stamps (stamp_age) differ from
+    the previous stamp by seconds, so they store
+    verbatim on the first attempt.
     """
     target_ns = int(target_seconds * 1_000_000_000)
     key = str(p)
-    if _last_progress_mtime_ns.get(key) == target_ns:
-        target_ns += 1
-    _last_progress_mtime_ns[key] = target_ns
-    os.utime(p, ns=(target_ns, target_ns))
+    previous_ns = _last_progress_mtime_ns.get(key)
+    direction = -1 if (previous_ns is not None
+                       and target_ns < previous_ns) else 1
+    candidate_ns = target_ns
+    bump_ns = 1_000_000  # 1ms: clears NTFS 100ns granularity
+    stored_ns = candidate_ns
+    for _ in range(12):
+        os.utime(p, ns=(candidate_ns, candidate_ns))
+        stored_ns = os.stat(p).st_mtime_ns
+        if previous_ns is None or stored_ns != previous_ns:
+            break
+        candidate_ns += direction * bump_ns
+        bump_ns = min(bump_ns * 10, 1_000_000_000)
+    _last_progress_mtime_ns[key] = stored_ns
 
 
 def write_progress13(base, percent=6.25, stamp_age=0, progress_age=2,
@@ -157,17 +177,56 @@ class ThreeCardStates(Patch8Base):
         # clock tick stamp the identical mtime; with an
         # identical payload size the reader's (mtime_ns, size)
         # cache served the first payload and a percent advance
-        # read back as still stalled. The stamp helper must
-        # never repeat a signature for the same path, while
-        # intentionally older stamps pass through untouched.
+        # read back as still stalled. CI run #4: the +1ns
+        # nudge rounded away under NTFS 100ns mtime
+        # granularity. The stamp helper must produce a
+        # DISTINCT stored signature on a same-tick rewrite
+        # (second > first — the exact step is filesystem
+        # business), the reader must re-parse the advance,
+        # and intentionally older stamps pass through exact.
+        keep_encode_live(self)
+        now = datetime.now(timezone.utc).timestamp()
+
+        def payload(percent, progress_age, eta, heartbeat):
+            return json.dumps({
+                "State": "Encoding",
+                "Path": str(self.media / "Little Italy (2018).mkv"),
+                "Name": "Little Italy (2018).mkv",
+                "Percent": percent,
+                "Fps": 47.8,
+                "EtaSeconds": eta,
+                "StartedAt": datetime.fromtimestamp(
+                    now - 180, timezone.utc).isoformat(),
+                "UpdatedAt": datetime.fromtimestamp(
+                    now, timezone.utc).isoformat(),
+                "Heartbeat": heartbeat,
+                "LastProgressUtc": datetime.fromtimestamp(
+                    now - progress_age, timezone.utc).isoformat(),
+                "Transport": "dotnet-async",
+                "HbCpuActive": True,
+                "ReportingDelayed": False,
+            })
+
+        # Same byte size (6.25->9.5 nets -1 char, true->false
+        # +1): the cache key hinges on the mtime alone.
+        first_payload = payload(6.25, 45, 2700, True)
+        second_payload = payload(9.5, 1, 2600, False)
+        self.assertEqual(len(first_payload), len(second_payload))
         p = self.install / "encoding-progress.json"
-        p.write_text("{}", encoding="utf-8")
         target = 1_800_000_000.0
+        p.write_text(first_payload, encoding="utf-8")
         _utime_progress(p, target)
         first = os.stat(p).st_mtime_ns
+        self.assertTrue(self.reader.now_encoding()["percent_stalled"])
+        # Same-tick rewrite: identical target stamp.
+        p.write_text(second_payload, encoding="utf-8")
         _utime_progress(p, target)
         second = os.stat(p).st_mtime_ns
-        self.assertEqual(second, first + 1)
+        self.assertGreater(second, first)
+        enc = self.reader.now_encoding()
+        self.assertFalse(enc["percent_stalled"])
+        self.assertEqual(enc["progress"], 9.5)
+        self.assertEqual(enc["eta_seconds"], 2600)
         _utime_progress(p, target - 300)
         self.assertEqual(os.stat(p).st_mtime_ns,
                          int((target - 300) * 1_000_000_000))

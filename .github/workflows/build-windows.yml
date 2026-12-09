@@ -44,6 +44,7 @@ jobs:
 
       - name: Run Python test suite
         working-directory: v10
+        shell: pwsh
         env:
           TZ: America/Phoenix
           # GitHub Windows runners do not reliably provide a loaded
@@ -52,13 +53,65 @@ jobs:
           # the real DPAPI round-trip and skips only if DPAPI is
           # genuinely unavailable on the runner.
           CONVERTARR_TEST_DPAPI_STUB: "1"
-        run: python -m unittest discover -s tests
+        # Capture output to a file (replayed to the log) so the
+        # Annotate step below can surface failures publicly;
+        # exit code semantics unchanged.
+        run: |
+          $ErrorActionPreference = 'Continue'
+          python -m unittest discover -s tests *> python-test-output.txt
+          $rc = $LASTEXITCODE
+          Get-Content python-test-output.txt
+          exit $rc
 
       - name: Run PowerShell encoder harness
         shell: pwsh
         env:
           TZ: America/Phoenix
-        run: ./tests/powershell/test-v10120.ps1
+        run: |
+          $ErrorActionPreference = 'Continue'
+          pwsh -NoProfile -File ./tests/powershell/test-v10120.ps1 *> powershell-harness-output.txt
+          $rc = $LASTEXITCODE
+          Get-Content powershell-harness-output.txt
+          exit $rc
+
+      # Step logs are gated behind sign-in, but ::error::
+      # annotations render publicly on the run page. Extract
+      # the FAIL/ERROR summary lines from the captured test
+      # output and emit them as annotations so a red run is
+      # diagnosable without signing in.
+      - name: Annotate test failures
+        if: failure()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $hits = @()
+          $py = 'v10/python-test-output.txt'
+          if (Test-Path $py) {
+            $hits += @(Get-Content $py | Where-Object { $_ -match '^(FAIL|ERROR):' -or $_ -match '^FAILED \(' } | ForEach-Object { "[Python] $_" })
+          }
+          $ps = 'powershell-harness-output.txt'
+          if (Test-Path $ps) {
+            $hits += @(Get-Content $ps | Where-Object { $_ -match '^FAIL:' -or $_ -match '^RESULT: .* [1-9][0-9]* failed' } | ForEach-Object { "[PowerShell] $_" })
+          }
+          if ($hits.Count -eq 0) { Write-Host 'No test failure summary lines found to annotate.'; exit 0 }
+          $shown = @($hits | Select-Object -First 9)
+          foreach ($line in $shown) {
+            $esc = $line -replace '%', '%25' -replace "`r", '%0D' -replace "`n", '%0A'
+            Write-Host "::error::$esc"
+          }
+          if ($hits.Count -gt $shown.Count) {
+            Write-Host "::error::$($hits.Count - $shown.Count) more test failure line(s) in the step logs / test-outputs artifact."
+          }
+
+      - name: Upload test outputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-outputs
+          path: |
+            v10/python-test-output.txt
+            powershell-harness-output.txt
+          if-no-files-found: ignore
 
       - name: Build Convertarr.exe
         working-directory: v10
